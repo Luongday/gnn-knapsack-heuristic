@@ -1,9 +1,10 @@
 """Compare MKP heuristics and trained GNNs against the stored optimum.
 
 Baselines: greedy by scaled efficiency, greedy by LP-dual efficiency,
-LP + subset ILP (exact ILP on top-M items by x_lp, then greedy fill), and
+LP + subset ILP (exact ILP on top-M items by x_lp, then greedy fill),
+dual + core ILP (M-item window around the dual-greedy split point), and
 HiGHS stopped at a time budget (best incumbent).
-For each model: greedy by prob, prob + subset ILP, and how close the model
+For each model: greedy by prob, prob + subset ILP, prob + core ILP, and how close the model
 is to the baselines (Spearman vs dual efficiency and vs x_lp, identical-solution
 rate vs dual greedy).
 
@@ -36,7 +37,7 @@ def timed(rows, name, fn):
     return out
 
 
-def evaluate_dir(d: Path, models: dict, top_m: int, budget_ms: int, device) -> dict:
+def evaluate_dir(d: Path, models: dict, top_m: int, budget_ms: list, device) -> dict:
     rows = defaultdict(list)
     for f in sorted(d.glob("instance_*.npz")):
         W, v, c, _, opt = load_instance(f)
@@ -49,22 +50,30 @@ def evaluate_dir(d: Path, models: dict, top_m: int, budget_ms: int, device) -> d
         dual = dual_efficiency(W, v, c)
         rows["greedy_dual"].append(r(x_dual))
         x_lp = solve_lp(W, v, c)[0]
-        rows[f"highs@{budget_ms}ms"].append(r(timed(rows, f"highs@{budget_ms}ms",
-                                                    lambda: solve_exact(W, v, c, budget_ms / 1000)[0])))
+        for b in budget_ms:
+            rows[f"highs@{b}ms"].append(r(timed(rows, f"highs@{b}ms",
+                                                lambda: solve_exact(W, v, c, b / 1000)[0])))
         rows[f"lp+sub{top_m}"].append(r(timed(rows, f"lp+sub{top_m}",
                                               lambda: subset_ilp(solve_lp(W, v, c)[0], W, v, c, top_m))))
+        rows[f"dual+core{top_m}"].append(r(timed(rows, f"dual+core{top_m}",
+                                                 lambda: subset_ilp(dual_efficiency(W, v, c), W, v, c, top_m, core=True))))
         for name, (model, lp_feats) in models.items():
             p = timed(rows, name, lambda: predict(model, featurize(W, v, c, lp_feats), device))
             x = greedy(p, W, c)
             rows[name].append(r(x))
             rows[f"{name}+sub{top_m}"].append(r(timed(rows, f"{name}+sub{top_m}",
                                                       lambda: subset_ilp(p, W, v, c, top_m))))
+            rows[f"{name}+core{top_m}"].append(r(timed(rows, f"{name}+core{top_m}",
+                                                       lambda: subset_ilp(p, W, v, c, top_m, core=True))))
             rows[f"{name}:same_as_dual"].append(float(np.array_equal(x, x_dual)))
+            rows[f"{name}:beats_dual"].append(float(v @ x > v @ x_dual))
+            rows[f"{name}:loses_dual"].append(float(v @ x < v @ x_dual))
             rows[f"{name}:rho_dual"].append(spearmanr(p, dual)[0])
             rows[f"{name}:rho_xlp"].append(spearmanr(p, x_lp)[0])
     # model+sub time includes the model scoring step
     for name in models:
-        rows[f"{name}+sub{top_m}:ms"] = list(np.add(rows[f"{name}+sub{top_m}:ms"], rows[f"{name}:ms"]))
+        for proc in ("sub", "core"):
+            rows[f"{name}+{proc}{top_m}:ms"] = list(np.add(rows[f"{name}+{proc}{top_m}:ms"], rows[f"{name}:ms"]))
     return {k: float(np.mean(x)) for k, x in rows.items()}
 
 
@@ -74,8 +83,8 @@ def main() -> None:
     ap.add_argument("--test_dirs", type=Path, nargs="+", required=True)
     ap.add_argument("--models", nargs="*", default=[], help="name=checkpoint.pt")
     ap.add_argument("--top_m", type=int, default=30)
-    ap.add_argument("--budget_ms", type=int, default=200,
-                    help="time limit for the truncated HiGHS baseline")
+    ap.add_argument("--budget_ms", type=int, nargs="+", default=[10, 50, 200],
+                    help="time limits for the truncated HiGHS baseline")
     ap.add_argument("--out", type=Path, default=Path("results/MKP/eval.json"))
     args = ap.parse_args()
 

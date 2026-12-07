@@ -45,6 +45,11 @@ So sánh nhiều phương pháp giải trên cùng một tập dữ liệu, đá
 
 **Lưu ý**: DP là ground truth. Mọi solver khác được đánh giá bằng ratio so với DP (DP luôn = 1.0).
 
+### 1.4 Kết quả
+
+- [`docs/negative_result.md`](docs/negative_result.md): trên 0/1 knapsack, GNN/RL hội tụ về Greedy v/w; B&B áp đảo.
+- [`docs/mkp_result.md`](docs/mkp_result.md): mở rộng sang multi-dimensional knapsack (`src/mkp/`). GNN hai phía với LP features nhỉnh hơn khóa dual ≤ 0.17%; phần lợi lớn đến từ core-ILP cổ điển.
+
 ---
 
 ## 2. Yêu cầu hệ thống

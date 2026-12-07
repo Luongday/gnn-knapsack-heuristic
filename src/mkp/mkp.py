@@ -62,18 +62,28 @@ def dual_efficiency(W, v, c):
     return v / (u @ W + 1e-9)
 
 
-def subset_ilp(scores, W, v, c, top_m: int = 30, time_limit: float = 10.0):
-    """Exact ILP on the top_m items by score (rest fixed to 0), then greedy fill.
+def subset_ilp(scores, W, v, c, top_m: int = 30, time_limit: float = 10.0,
+               core: bool = False):
+    """Exact ILP on a window of top_m items in score order, then greedy fill.
 
-    MKP analogue of dp_subset_decode in src/core/decode_utils.py.
+    core=False: window is the top_m items, the rest start at 0 (MKP analogue of
+    dp_subset_decode in src/core/decode_utils.py).
+    core=True: window is centred on the first item greedy rejects; items before
+    it are fixed to 1 (a greedy prefix, so feasible). Classic MKP core problem.
     """
     order = np.argsort(-np.asarray(scores), kind="stable")
-    top = order[:top_m]
+    start = 0
+    if core:
+        load = np.cumsum(W[:, order], axis=1)
+        split = int(np.argmax(~np.all(load <= c[:, None], axis=0)))  # first prefix that overflows
+        start = max(0, min(split - top_m // 2, len(v) - top_m))
+    top = order[start:start + top_m]
     x = np.zeros(len(v), dtype=np.int8)
-    x_top, _, _ = solve_exact(W[:, top], v[top], c, time_limit=time_limit)
+    x[order[:start]] = 1
+    x_top, _, _ = solve_exact(W[:, top], v[top], c - W @ x, time_limit=time_limit)
     x[top] = x_top
     load = W @ x
-    for i in order[top_m:]:
+    for i in order[start + top_m:]:
         if np.all(load + W[:, i] <= c):
             x[i] = 1
             load += W[:, i]
@@ -100,6 +110,9 @@ if __name__ == "__main__":
         assert np.all(W @ xg <= c) and v @ xg <= opt
     # subset ILP over all items is exact
     assert v @ subset_ilp(np.zeros(30), W, v, c, top_m=30) == opt
+    for key in (scaled_efficiency(W, v, c), -scaled_efficiency(W, v, c)):
+        xc = subset_ilp(key, W, v, c, top_m=10, core=True)
+        assert np.all(W @ xc <= c) and v @ xc <= opt
     # tiny brute-force cross-check
     W2, v2, c2 = generate_instance(10, 3, 0.4, rng)
     best = max(int(v2 @ b) for b in (np.array([(k >> i) & 1 for i in range(10)]) for k in range(1024))

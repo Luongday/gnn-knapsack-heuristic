@@ -108,7 +108,7 @@ int  land48x(void)
 int isprime(int i)
 {
   int j;
-  for (j = 2; j*j <= i; j++) {
+  for (j = 2; 1ll*j*j <= i; j++) {
     if (i % j == 0) return FALSE;
   }
   return TRUE;

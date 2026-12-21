@@ -72,11 +72,11 @@ Cần Python ≥ 3.10.
 git clone https://github.com/Luongday/gnn-knapsack-heuristic.git
 cd gnn-knapsack-heuristic
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r Requirements.txt
+pip install -r requirements.txt
 pytest -q src/scripts/test_solvers.py              # kiểm tra cài đặt
 ```
 
-- **GPU NVIDIA:** `pip install -r Requirements.txt` có thể cài bản torch chỉ chạy CPU.
+- **GPU NVIDIA:** `pip install -r requirements.txt` có thể cài bản torch chỉ chạy CPU.
   Cài bản CUDA trước, ví dụ:
   `pip install torch --index-url https://download.pytorch.org/whl/cu130`.
   Card RTX 50xx cần wheel CUDA ≥ 12.8.

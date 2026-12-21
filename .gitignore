@@ -17,3 +17,18 @@ plots/
 results/
 *.exe
 src/scripts/genhard
+
+# Claude Code: personal settings hold the API token; never commit
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+# Local editor / MCP configs (machine paths, may hold tokens)
+.cursor/
+.mcp.json
+.env
+.env.*
+
+# Checkpoints and test cache
+*.pt
+*.pth
+*.ckpt
+.pytest_cache/

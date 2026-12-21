@@ -1,3 +1,7 @@
+# Tested with: Python 3.14, torch 2.14.1+cu130, torch-geometric 2.8.1, numpy 2.5.4,
+# scipy 1.18.1 (HiGHS for MKP), pytest 9.1.1. GPU: RTX 5060 Laptop (CUDA 13.0).
+# For CUDA, install torch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu130
 # Core
 torch>=2.0.0
 torch_geometric>=2.3.0

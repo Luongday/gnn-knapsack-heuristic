@@ -1,6 +1,6 @@
 # MKP: GNN hai phía trên multi-dimensional knapsack
 
-*Ngày: 2026-12-07, hiệu chỉnh 2026-12-21 · Phần cứng: RTX 5060 Laptop 8 GB, WSL2 4 CPU*
+*Ngày: 2026-12-07, hiệu chỉnh 2026-12-21, bổ sung 5 seed và đường ratio–thời gian 2026-12-22 · Phần cứng: RTX 5060 Laptop 8 GB, WSL2 4 CPU*
 
 Tiếp nối `docs/negative_result.md` §8, hướng 1. Trên 0/1 knapsack một ràng buộc,
 mọi mô hình học được đều hội tụ về Greedy v/w. Câu hỏi ở đây: khi có nhiều ràng
@@ -21,16 +21,23 @@ mạnh nhất không?
 3. **Có LP features, GNN không hơn khóa cổ điển `lpdual`** (greedy theo x_lp, hoà
    thì xếp theo dual efficiency):
    - Ở greedy: thua 0.09% (n50) và 0.02% (n100), không có ý nghĩa (p = 0.25 / 0.27).
-   - Ở core20: hơn 0.03% ở n50 (p = 0.015, chưa hiệu chỉnh đa kiểm định, một seed
-     train), bằng nhau ở n100 (p = 0.94).
+   - Ở core20: hơn 0.02% ở n50, lặp lại qua 5 seed train (+0.00023 ± 0.00007,
+     4/5 seed có p < 0.05), bằng nhau ở n100 (5/5 seed p > 0.05) (§2.5).
    - Ở core30: không khác biệt ở cả hai kích thước (p = 0.33 / 0.38).
+   - Với cửa sổ nhỏ (M = 10–15) GNN hơn rõ hơn, tới 0.1%, nhưng mới đo một seed (§2.6).
 4. **Thủ tục tìm kiếm mới là phần có giá trị.** Core-ILP cổ điển (khóa lpdual, cửa
    sổ 20 item) đạt 0.9990 / 0.9993 trong 144 / 195 ms, hơn HiGHS dừng ở 200 ms
    (0.9983 / 0.9983) có ý nghĩa thống kê (p = 3e-4 / 1e-16).
+5. **So ở cùng thời gian, core-ILP vẫn thắng HiGHS** ở mọi cửa sổ M = 10–30, trên cả
+   hai kích thước (p ≤ 0.02, đa số p < 1e-6). Trên đường ratio–thời gian, core-ILP
+   nằm dưới HiGHS từ 20 ms tới 0.4 s (n50) và 1.3 s (n100) (§2.6).
 
 Kết luận: trên MKP m = 5, n ≤ 100, GNN hai phía học lại thông tin LP mà nó được
-cho làm đầu vào, và không vượt được khóa xếp hạng dựng thẳng từ chính thông tin
-đó. Đây là kết quả null, cùng bài học với 0/1 KP.
+cho làm đầu vào. Ở greedy nó không vượt được khóa xếp hạng dựng thẳng từ chính thông
+tin đó. Bên trong core-ILP nó có lợi thế nhỏ nhưng lặp lại được ở n50 (0.02% với
+M = 20), lợi thế này giảm khi cửa sổ lớn lên và gần như mất ở n100. Về thực dụng, đây
+vẫn là kết quả null: chênh lệch nhỏ hơn nhiều so với khác biệt giữa các thủ tục,
+cùng bài học với 0/1 KP.
 
 ## 1. Thiết lập
 
@@ -151,15 +158,85 @@ seed bằng nghiệm greedy có thể thu hẹp khoảng cách này; chưa đo.
 | gnn (n50 / n100) | 0.946 / 0.967 | 0.815 / 0.810 | 12.5% / 5% |
 | gnn_lp (n50 / n100) | 0.978 / 0.980 | 0.838 / 0.820 | 40.5% / 31% |
 
+### 2.5 Phương sai giữa các seed train
+
+Train thêm 4 seed (`--seed 1..4`, cùng dữ liệu và siêu tham số; seed 0 là mô hình ở
+trên). Val greedy ratio của 5 seed: 0.9829–0.9834. Cả 5 được đánh giá trong cùng một
+lượt (`results/MKP/eval_seeds_m20.json`, `eval_seeds_m30.json`). Chênh lệch là
+gnn_lp trừ lpdual, cùng thủ tục; "±" là độ lệch chuẩn giữa các seed.
+
+| Tập | Thủ tục | chênh trung bình ± sd | khoảng [min, max] | seed có p < 0.05 |
+|---|---|---|---|---|
+| n50 | greedy | −0.00062 ± 0.00021 | [−0.00086, −0.00046] | 0/5 |
+| n100 | greedy | −0.00032 ± 0.00017 | [−0.00056, −0.00018] | 2/5 (GNN thua) |
+| n50 | core20 | **+0.00023 ± 0.00007** | [+0.00011, +0.00030] | 4/5 |
+| n100 | core20 | −0.00004 ± 0.00007 | [−0.00014, +0.00003] | 0/5 |
+| n50 | core30 | +0.00005 ± 0.00002 | [+0.00003, +0.00007] | 2/5 |
+| n100 | core30 | −0.00002 ± 0.00001 | [−0.00003, −0.00001] | 0/5 |
+
+- Ở greedy, cả 5 seed đều thua lpdual; ở n100 có 2 seed thua có ý nghĩa.
+- Ở n50/core20, cả 5 seed đều hơn và 4/5 có p < 0.05 (p = 0.005–0.015, seed 1 có
+  p = 0.57). Kết quả của seed 0 ở §2.2 không phải may mắn của một seed.
+- Lợi thế đó chỉ có ở n50, đúng kích thước train, và nhỏ dần khi cửa sổ lớn lên.
+- Thời gian core20 của các seed nằm trong ±5% so với lpdual+core20, nên đây là so
+  sánh ở cùng thời gian.
+- Các seed dùng chung tập test, nên p của 5 seed không độc lập; không gộp chúng thành
+  một p.
+
+### 2.6 Đường ratio–thời gian
+
+`src/mkp/anytime.py` chạy, trên từng instance:
+- HiGHS với ngân sách 5–2000 ms,
+- lpdual+coreM và gnn_lp+coreM (seed 0) với mọi M ∈ {10, 15, 20, 25, 30},
+- `highs=lpdual+coreM`: HiGHS được cho đúng thời gian mà lpdual+coreM dùng trên
+  chính instance đó. Đây là so sánh theo cặp ở cùng thời gian.
+
+Mọi M đã chạy đều được báo cáo. Dữ liệu: `results/MKP/anytime_n50.json`,
+`anytime_n100.json`.
+
+![ratio theo thời gian](mkp_anytime.png)
+
+Trục y là 1 − ratio (khoảng cách trung bình tới tối ưu), cả hai trục log.
+
+| Tập | Thủ tục | ms | lpdual+core | HiGHS cùng thời gian | chênh | p | gnn_lp+core − lpdual+core | p |
+|---|---|---|---|---|---|---|---|---|
+| n50 | core10 | 21 | 0.99231 | 0.97852 | +0.01379 | 2e-16 | +0.00100 | 0.024 |
+| n50 | core15 | 50 | 0.99764 | 0.99700 | +0.00065 | 0.020 | +0.00056 | 0.002 |
+| n50 | core20 | 124 | 0.99902 | 0.99801 | +0.00102 | 1e-6 | +0.00030 | 0.015 |
+| n50 | core25 | 242 | 0.99957 | 0.99844 | +0.00114 | 2e-9 | +0.00008 | 0.33 |
+| n50 | core30 | 373 | 0.99985 | 0.99879 | +0.00106 | 3e-9 | +0.00004 | 0.33 |
+| n100 | core10 | 20 | 0.99550 | 0.97147 | +0.02403 | 1e-34 | +0.00062 | 5e-4 |
+| n100 | core15 | 49 | 0.99817 | 0.99302 | +0.00515 | 5e-21 | +0.00023 | 0.030 |
+| n100 | core20 | 159 | 0.99925 | 0.99826 | +0.00099 | 7e-17 | +0.00003 | 0.94 |
+| n100 | core25 | 547 | 0.99964 | 0.99902 | +0.00062 | 4e-14 | +0.00003 | 0.27 |
+| n100 | core30 | 1257 | 0.99985 | 0.99929 | +0.00056 | 1e-17 | −0.00002 | 0.38 |
+
+Cột ms là thời gian trung bình của lpdual+core. p95 lớn hơn nhiều (n100 core30: 2.9 s),
+vì bài toán con khó dần theo M.
+
+- **Core-ILP thắng HiGHS ở cùng thời gian ở cả 10 điểm.** Khoảng cách lớn nhất ở
+  20–50 ms, khi HiGHS chưa tìm được nghiệm tốt. Ở n50, HiGHS bắt kịp khi được khoảng
+  0.6 s (ngân sách 1000 ms, đã chứng minh tối ưu trên nhiều instance: 0.99983 so với
+  0.99985 của lpdual+core30 ở 373 ms). Ở n100, HiGHS với 1.8 s (0.99944) vẫn kém
+  lpdual+core25 ở 0.55 s (0.99964).
+- **GNN có ích hơn khi cửa sổ nhỏ.** Khi cửa sổ hẹp, thứ tự quanh điểm cắt quan trọng
+  hơn, và gnn_lp+core hơn lpdual+core tới 0.1% (n50 core10). Lợi thế giảm dần khi M
+  tăng. Sau hiệu chỉnh Bonferroni cho 10 phép so GNN, còn n100/core10 (p = 0.005) và
+  n50/core15 (p = 0.02). Các điểm M = 10, 15, 25 mới đo với một seed.
+- Lợi thế của GNN (≤ 0.1%) nhỏ hơn nhiều so với lợi thế của core-ILP so với HiGHS ở
+  cùng thời gian (0.06–2.4%).
+
 ## 3. Diễn giải
 
 - **Mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, cùng
   hiện tượng với 0/1 KP (ρ 0.78–0.97 với v/w). Mô hình không có LP features không
   tự học được khóa này từ hệ số ràng buộc. Mô hình có LP features chỉ học lại cách
   dùng x_lp mà một khóa lexsort một dòng đã làm được.
-- **Không có lợi thế đo được.** Mức chênh còn lại (≤ 0.03%) cùng cỡ với gap 1e-4
-  của nhãn tối ưu và nhỏ hơn nhiều so với khoảng cách giữa các thủ tục (greedy →
-  core: 0.8–1.6%).
+- **Lợi thế đo được rất nhỏ.** Ở greedy GNN không hơn. Trong core-ILP, lợi thế
+  ≤ 0.1%, lặp lại qua seed ở n50/core20 nhưng không ở n100, và nhỏ hơn nhiều so với
+  khoảng cách giữa các thủ tục (greedy → core: 0.8–1.6%). Lưu ý: so theo cặp không
+  bị ảnh hưởng bởi gap 1e-4 của nhãn, vì hai phương pháp chia cho cùng một giá trị
+  tối ưu.
 - **Core-ILP là phát hiện thực dụng nhất.** Một thủ tục cổ điển, không cần học, vượt
   HiGHS mặc định với ngân sách 200 ms. Ở n100 nó đạt 0.9993 trong khoảng 195 ms,
   trong khi giải chính xác mất 5 s.
@@ -169,9 +246,11 @@ seed bằng nghiệm greedy có thể thu hẹp khoảng cách này; chưa đo.
 
 ### Giới hạn còn lại
 
-- Một seed train duy nhất; chưa đo phương sai giữa các seed.
+- 5 seed train cho M = 20 và 30; các điểm M = 10, 15, 25 trên đường ratio–thời gian
+  mới đo một seed.
 - Chỉ m = 5, n ∈ {50, 100}, train trên n50; chưa thử OR-Library cb (n tới 500, m tới 30).
-- So sánh ở cùng kích thước cửa sổ, không ở cùng thời gian; chưa có đường ratio–ms.
+- HiGHS chạy cấu hình mặc định, không warm start; đường ratio–thời gian của nó có
+  thể tốt hơn nếu được seed bằng nghiệm greedy.
 - Nhãn tối ưu của dữ liệu đang có chỉ đúng tới gap 1e-4.
 
 ## 4. Hướng tiếp theo
@@ -192,7 +271,7 @@ seed bằng nghiệm greedy có thể thu hẹp khoảng cách này; chưa đo.
 ```bash
 P=.venv/bin/python
 $P -m src.mkp.mkp                       # self-check
-$P -m pytest tests/test_mkp.py -q       # 84 test, CPU, < 15 s
+$P -m pytest tests/test_mkp.py -q       # 86 test, CPU, < 15 s
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
@@ -204,6 +283,27 @@ for M in 20 30; do
       --models gnn=results/MKP/gnn.pt gnn_lp=results/MKP/gnn_lp.pt \
       --budget_ms 5 10 20 50 200 --top_m $M --out results/MKP/eval_v2_m$M.json
 done
+```
+
+Phương sai giữa seed và đường ratio–thời gian (§2.5–2.6):
+
+```bash
+for s in 1 2 3 4; do
+  $P -m src.mkp.gnn --train data/mkp/train --val data/mkp/val --lp_feats --seed $s \
+      --out results/MKP/gnn_lp_s$s.pt
+done
+M="gnn_lp_s0=results/MKP/gnn_lp.pt"; for s in 1 2 3 4; do M="$M gnn_lp_s$s=results/MKP/gnn_lp_s$s.pt"; done
+for W in 20 30; do
+  $P -m src.mkp.evaluate --test_dirs data/mkp/test_n50 data/mkp/test_n100 --models $M \
+      --budget_ms 200 --top_m $W --out results/MKP/eval_seeds_m$W.json
+done
+$P -m src.mkp.seeds results/MKP/eval_seeds_m20.json results/MKP/eval_seeds_m30.json
+for n in 50 100; do   # khoảng 25 / 40 phút, chạy song song được
+  $P -m src.mkp.anytime --test_dirs data/mkp/test_n$n --models gnn_lp=results/MKP/gnn_lp.pt \
+      --out results/MKP/anytime_n$n.json
+done
+$P -m src.mkp.anytime --plot docs/mkp_anytime.png \
+    --inputs results/MKP/anytime_n50.json results/MKP/anytime_n100.json
 ```
 
 `eval_v2_m*.json` lưu ratio từng instance (`per_instance`) và các phép so theo cặp

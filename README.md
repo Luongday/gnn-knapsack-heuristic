@@ -24,7 +24,9 @@ gian chạy.
 greedy: v/w ở 0/1 KP, khóa LP (x_lp, dual efficiency) ở MKP. Phần cải thiện chất
 lượng đến từ bước tìm kiếm chính xác trên tập con, không đến từ GNN. Trên MKP,
 core-ILP cổ điển (không cần học) đạt 0.9990–0.9993 trong khoảng 145–195 ms, vượt
-HiGHS mặc định dừng ở 200 ms (p < 1e-3).
+HiGHS mặc định dừng ở 200 ms (p < 1e-3), và thắng HiGHS ở cùng thời gian, từ 20 ms
+tới 1.3 s. Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed ở n50 nhưng chỉ
+0.02%.
 
 Báo cáo đầy đủ:
 
@@ -94,7 +96,7 @@ Toàn bộ pipeline MKP nằm trong `src/mkp/` và chạy xong trong khoảng 30
 ```bash
 P=python
 $P -m src.mkp.mkp                                            # self-check
-$P -m pytest tests/test_mkp.py -q                            # 84 test, CPU
+$P -m pytest tests/test_mkp.py -q                            # 86 test, CPU
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
@@ -168,7 +170,9 @@ src/
 │   ├── mkp.py        # sinh instance, HiGHS exact/LP, greedy, subset/core ILP
 │   ├── generate.py   # sinh dataset song song, nhãn tối ưu
 │   ├── gnn.py        # GNN hai phía item–ràng buộc
-│   └── evaluate.py   # baseline, HiGHS theo ngân sách thời gian, so sánh theo cặp
+│   ├── evaluate.py   # baseline, HiGHS theo ngân sách thời gian, so sánh theo cặp
+│   ├── anytime.py    # đường ratio–thời gian, core-ILP so với HiGHS cùng thời gian
+│   └── seeds.py      # tổng hợp so sánh theo cặp qua nhiều seed train
 ├── gnn/            # GNN có giám sát cho 0/1 KP (GIN + global context, đồ thị kNN/conflict)
 ├── rl/             # REINFORCE, DQN, S2V-DQN
 ├── solvers/        # DP, Greedy, GA, Branch & Bound

@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import torch
 
-from src.mkp import evaluate, generate, gnn
+from src.mkp import anytime, evaluate, generate, gnn
 from src.mkp.mkp import (dual_efficiency, generate_instance, greedy, load_instance,
                          lp_dual_key, save_instance, scaled_efficiency, solve_exact, solve_lp,
                          subset_ilp)
@@ -279,3 +279,34 @@ def test_lp_dual_key_orders_by_xlp_then_dual(case):
     assert np.all(np.diff(xs) <= 0)                           # x_lp non-increasing
     assert np.all(np.diff(ds)[np.diff(xs) == 0] <= 1e-12)     # ties by dual, descending
     assert feasible(W, greedy(key, W, c), c)
+
+
+def test_anytime_full_window_exact_and_time_matched(tmp_path):
+    d = tmp_path / "t"
+    _write_dir(d, 3)
+    model = gnn.MKPGNN(2, 2, hidden=8, layers=1)
+    res = anytime.run_dir(d, {"g": (model, True)}, windows=[4, 12], budget_ms=[5000],
+                          device=torch.device("cpu"))
+    s, pi = res["summary"], res["per_instance"]
+    for k in ("lpdual+core12", "g+core12", "highs@5000ms"):  # full window / long budget are exact
+        assert s[k]["ratio"] == pytest.approx(1.0), k
+    assert all(0 < x <= 1 + 1e-12 for k, xs in pi.items() if ":" not in k for x in xs)
+    # model decode time includes model time; matched HiGHS gets the core time as its limit
+    assert all(a >= b for a, b in zip(pi["g+core4:ms"], pi["g:ms"]))
+    assert s["highs=lpdual+core4"]["ms"] > 0
+    st = res["paired"]["g+core4 vs lpdual+core4"]
+    assert st["diff"] == pytest.approx(np.mean(np.subtract(pi["g+core4"], pi["lpdual+core4"])))
+    out = tmp_path / "a.json"
+    out.write_text(json.dumps({str(d): res}))
+    anytime.plot([out], tmp_path / "a.png")
+    assert (tmp_path / "a.png").stat().st_size > 0
+
+
+def test_seeds_groups_by_seed_suffix_and_keeps_lpdual_only():
+    from src.mkp import seeds
+    st = lambda d: {"diff": d, "win": 0.0, "lose": 0.0, "p": 1.0}
+    res = {"paired": {"g_s0 vs greedy_lpdual": st(1), "g_s1 vs greedy_lpdual": st(2),
+                      "g_s0+core20 vs lpdual+core20": st(3), "g_s0 vs greedy_dual": st(9)}}
+    out = seeds.summarize(res)
+    assert [s["diff"] for s in out["g vs greedy_lpdual"]] == [1, 2]
+    assert set(out) == {"g vs greedy_lpdual", "g+core20 vs lpdual+core20"}

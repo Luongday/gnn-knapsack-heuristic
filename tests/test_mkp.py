@@ -1,0 +1,281 @@
+"""Correctness tests for src/mkp. Tiny instances, CPU only.
+
+Run: .venv/bin/python -m pytest tests/test_mkp.py -q
+"""
+
+import itertools
+import json
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+from src.mkp import evaluate, generate, gnn
+from src.mkp.mkp import (dual_efficiency, generate_instance, greedy, load_instance,
+                         lp_dual_key, save_instance, scaled_efficiency, solve_exact, solve_lp,
+                         subset_ilp)
+
+# (n, m, tightness, seed): small enough to brute force 2^n
+CASES = [(10, 2, 0.25, 1), (12, 3, 0.5, 2), (14, 5, 0.75, 3), (12, 4, 0.1, 4)]
+
+
+def inst(n, m, t, seed):
+    return generate_instance(n, m, t, np.random.default_rng(seed))
+
+
+def brute_force(W, v, c):
+    n = len(v)
+    X = np.array(list(itertools.product([0, 1], repeat=n)), dtype=np.int64)  # [2^n, n]
+    feas = np.all(X @ W.T <= c, axis=1)
+    return int((X[feas] @ v).max())
+
+
+def feasible(W, x, c):
+    return set(np.unique(x)) <= {0, 1} and np.all(W @ x <= c)
+
+
+# ---------------- instance generation ----------------
+
+def test_generate_shapes_ranges_formula():
+    n, m, t = 30, 4, 0.5
+    W, v, c = inst(n, m, t, 0)
+    assert W.shape == (m, n) and v.shape == (n,) and c.shape == (m,)
+    assert W.min() >= 1 and W.max() <= 1000
+    assert np.array_equal(c, np.floor(t * W.sum(axis=1)).astype(np.int64))
+    base = W.sum(axis=0) / m
+    assert np.all(v >= np.floor(base)) and np.all(v <= base + 500)
+
+
+def test_generate_deterministic_per_seed():
+    a, b, d = inst(20, 3, 0.5, 7), inst(20, 3, 0.5, 7), inst(20, 3, 0.5, 8)
+    assert all(np.array_equal(x, y) for x, y in zip(a, b))
+    assert not np.array_equal(a[0], d[0])
+
+
+def test_generate_make_deterministic_and_roundtrip(tmp_path):
+    job = lambda d, idx: (idx, str(d), 12, 3, [0.25, 0.5, 0.75], 0, 30.0)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    for idx in range(3):
+        generate._make(job(tmp_path / "a", idx))
+    generate._make(job(tmp_path / "b", 1))
+    W1, v1, c1, x1, opt1 = load_instance(tmp_path / "a" / "instance_0001.npz")
+    W2, v2, c2, x2, opt2 = load_instance(tmp_path / "b" / "instance_0001.npz")
+    assert np.array_equal(W1, W2) and np.array_equal(v1, v2) and opt1 == opt2
+    # tightness cycles with idx: idx 1 -> 0.5
+    assert np.array_equal(c1, np.floor(0.5 * W1.sum(axis=1)).astype(np.int64))
+    assert feasible(W1, x1, c1) and v1 @ x1 == opt1 == brute_force(W1, v1, c1)
+    # different idx -> different instance
+    W0 = load_instance(tmp_path / "a" / "instance_0000.npz")[0]
+    assert not np.array_equal(W0, W1)
+
+
+def test_save_load_roundtrip(tmp_path):
+    W, v, c = inst(10, 2, 0.5, 0)
+    x, opt, proven = solve_exact(W, v, c)
+    p = tmp_path / "instance_0000.npz"
+    save_instance(p, W, v, c, x, opt, proven)
+    W2, v2, c2, x2, opt2 = load_instance(p)
+    assert all(np.array_equal(a, b) for a, b in [(W, W2), (v, v2), (c, c2), (x, x2)])
+    assert opt2 == opt and isinstance(opt2, int)
+
+
+# ---------------- exact / LP ----------------
+
+@pytest.mark.parametrize("case", CASES)
+def test_solve_exact_matches_brute_force(case):
+    W, v, c = inst(*case)
+    x, val, proven = solve_exact(W, v, c)
+    assert proven and feasible(W, x, c)
+    assert val == int(v @ x) == brute_force(W, v, c)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_lp_is_upper_bound_and_duals_nonneg(case):
+    W, v, c = inst(*case)
+    x_lp, u = solve_lp(W, v, c)
+    assert x_lp.shape == (len(v),) and u.shape == (len(c),)
+    assert np.all(x_lp >= -1e-9) and np.all(x_lp <= 1 + 1e-9)
+    assert np.all(W @ x_lp <= c + 1e-6)
+    assert np.all(u >= -1e-9)
+    assert v @ x_lp >= brute_force(W, v, c) - 1e-6
+
+
+# ---------------- greedy ----------------
+
+@pytest.mark.parametrize("case", CASES)
+def test_greedy_feasible_and_maximal(case):
+    W, v, c = inst(*case)
+    opt = brute_force(W, v, c)
+    for key in (scaled_efficiency(W, v, c), dual_efficiency(W, v, c), np.zeros(len(v)),
+                np.random.default_rng(0).random(len(v))):
+        x = greedy(key, W, c)
+        assert feasible(W, x, c) and v @ x <= opt
+        load = W @ x
+        # no rejected item fits any more (greedy only rejects when it does not fit)
+        for i in np.flatnonzero(x == 0):
+            assert not np.all(load + W[:, i] <= c)
+
+
+def test_greedy_respects_explicit_order():
+    W = np.array([[5, 5, 5]])
+    c = np.array([10])
+    assert greedy(None, W, c, order=[2, 1, 0]).tolist() == [0, 1, 1]
+    assert greedy(np.array([3.0, 2.0, 1.0]), W, c).tolist() == [1, 1, 0]
+
+
+def test_scaled_efficiency_formula():
+    W = np.array([[2, 4], [1, 1]])
+    v = np.array([10, 10])
+    c = np.array([4, 2])
+    # item 0: 10 / (2/4 + 1/2) = 10; item 1: 10 / (4/4 + 1/2) = 6.667
+    assert np.allclose(scaled_efficiency(W, v, c), [10.0, 20 / 3])
+
+
+# ---------------- subset / core ILP decode ----------------
+
+@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize("core", [False, True])
+@pytest.mark.parametrize("top_m", [1, 3, 6, 50])
+def test_subset_ilp_feasible_and_bounded(case, core, top_m):
+    W, v, c = inst(*case)
+    opt = brute_force(W, v, c)
+    rng = np.random.default_rng(top_m)
+    for key in (dual_efficiency(W, v, c), -scaled_efficiency(W, v, c), rng.random(len(v))):
+        x = subset_ilp(key, W, v, c, top_m=top_m, core=core)
+        assert x.shape == (len(v),) and feasible(W, x, c)
+        assert v @ x <= opt
+
+
+@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize("core", [False, True])
+def test_subset_ilp_full_window_is_optimal(case, core):
+    W, v, c = inst(*case)
+    n = len(v)
+    for top_m in (n, n + 5):
+        x = subset_ilp(np.random.default_rng(0).random(n), W, v, c, top_m=top_m, core=core)
+        assert v @ x == brute_force(W, v, c)
+
+
+@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize("top_m", [1, 2, 4, 7])
+def test_core_ilp_at_least_greedy_prefix(case, top_m):
+    # The core window always reaches the split item, so the full greedy prefix
+    # order[:k] is feasible for (fixed prefix + window ILP) -> core >= its value.
+    W, v, c = inst(*case)
+    key = dual_efficiency(W, v, c)
+    order = np.argsort(-key, kind="stable")
+    k = int(np.all(np.cumsum(W[:, order], axis=1) <= c[:, None], axis=0).sum())
+    x = subset_ilp(key, W, v, c, top_m=top_m, core=True)
+    assert v @ x >= v[order[:k]].sum()
+
+
+def test_core_ilp_when_everything_fits():
+    # no prefix overflows -> argmax returns 0; decode must still take every item
+    W, v, _ = inst(10, 3, 0.5, 0)
+    c = W.sum(axis=1)
+    for core in (False, True):
+        assert subset_ilp(np.arange(10.0), W, v, c, top_m=4, core=core).tolist() == [1] * 10
+
+
+# ---------------- GNN ----------------
+
+@pytest.mark.parametrize("lp_feats", [False, True])
+def test_featurize_and_forward_shapes(lp_feats):
+    torch.manual_seed(0)
+    n, m, B = 12, 3, 4
+    feats = [gnn.featurize(*inst(n, m, 0.5, s), lp_feats) for s in range(B)]
+    fi = 2 if lp_feats else 1
+    xi, xc, A = feats[0]
+    assert xi.shape == (n, fi) and xc.shape == (m, fi) and A.shape == (m, n)
+    assert all(t.dtype == torch.float32 for t in feats[0])
+    W, v, c = inst(n, m, 0.5, 0)
+    assert torch.allclose(A, torch.tensor(n * W / c[:, None], dtype=torch.float32))
+    assert torch.isclose(xi[:, 0].max(), torch.tensor(1.0))
+
+    model = gnn.MKPGNN(fi, fi, hidden=16, layers=2)
+    Xi, Xc, XA = (torch.stack(t) for t in zip(*feats))
+    out = model(Xi, Xc, XA)
+    assert out.shape == (B, n) and torch.isfinite(out).all()
+    # batching must not mix instances
+    single = model(Xi[1:2], Xc[1:2], XA[1:2])
+    assert torch.allclose(out[1:2], single, atol=1e-5)
+    # permutation equivariance over items
+    perm = torch.randperm(n)
+    out_p = model(Xi[:, perm], Xc, XA[:, :, perm])
+    assert torch.allclose(out[:, perm], out_p, atol=1e-5)
+    p = gnn.predict(model, feats[0], torch.device("cpu"))
+    assert p.shape == (n,) and np.all((p >= 0) & (p <= 1))
+
+
+def _write_dir(d, count, n=12, m=3, seed=0):
+    d.mkdir(parents=True)
+    for idx in range(count):
+        generate._make((idx, str(d), n, m, [0.25, 0.5, 0.75], seed, 30.0))
+    (d / "meta.json").write_text(json.dumps({"solve_time_median_s": 0.01, "unproven": 0}))
+
+
+def test_train_main_save_load_and_evaluate(tmp_path, monkeypatch):
+    tr, va, ck = tmp_path / "train", tmp_path / "val", tmp_path / "m.pt"
+    _write_dir(tr, 8, seed=0)
+    _write_dir(va, 3, seed=1)
+    monkeypatch.setattr(sys, "argv", ["gnn", "--train", str(tr), "--val", str(va),
+                                      "--out", str(ck), "--lp_feats", "--epochs", "2",
+                                      "--hidden", "8", "--layers", "1", "--batch", "4",
+                                      "--device", "cpu"])
+    gnn.main()
+    model, lp = gnn.load_model(ck, torch.device("cpu"))
+    assert lp is True
+
+    insts, feats = gnn.load_dir(va, True)
+    r = gnn.greedy_ratio(model, insts, feats, torch.device("cpu"))
+    assert 0 < r <= 1
+
+    n = 12
+    res = evaluate.evaluate_dir(va, {"g": (model, lp)}, top_m=n, budget_ms=[5000],
+                                device=torch.device("cpu"))
+    # every ratio is v@x/opt with opt proven -> in (0, 1]; full-window ILPs are exact
+    ratios = {k: x for k, x in res.items() if ":" not in k and isinstance(x, float)}
+    assert all(0 < x <= 1 + 1e-12 for x in ratios.values()), ratios
+    for k in (f"lp+sub{n}", f"dual+core{n}", f"lpdual+core{n}", f"g+sub{n}", f"g+core{n}", "highs@5000ms"):
+        assert res[k] == pytest.approx(1.0), k
+    assert res["greedy_dual"] <= 1 and res["greedy_se"] <= 1
+    assert 0 <= res["g:same_as_dual"] <= 1
+    assert res["g+sub12:ms"] >= res["g:ms"]  # model time is folded into decode time
+    # per-instance ratios are saved and the paired stats agree with them
+    pi = res["per_instance"]
+    assert np.mean(pi["g"]) == pytest.approx(res["g"])
+    st = res["paired"]["g vs greedy_lpdual"]
+    assert st["diff"] == pytest.approx(np.mean(np.subtract(pi["g"], pi["greedy_lpdual"])))
+    assert 0 <= st["p"] <= 1 and st["win"] + st["lose"] <= 1
+
+
+def test_evaluate_ratio_matches_manual(tmp_path):
+    d = tmp_path / "t"
+    _write_dir(d, 2)
+    res = evaluate.evaluate_dir(d, {}, top_m=3, budget_ms=[5000], device=torch.device("cpu"))
+    manual = []
+    for f in sorted(d.glob("instance_*.npz")):
+        W, v, c, _, opt = load_instance(f)
+        manual.append(v @ greedy(scaled_efficiency(W, v, c), W, c) / opt)
+    assert res["greedy_se"] == pytest.approx(np.mean(manual))
+
+
+def test_solve_exact_no_incumbent_returns_empty():
+    W, v, c = generate_instance(100, 5, 0.5, np.random.default_rng(0))
+    x, val, proven = solve_exact(W, v, c, time_limit=1e-4)
+    assert not proven and feasible(W, x, c) and val == v @ x
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_lp_dual_key_orders_by_xlp_then_dual(case):
+    W, v, c = inst(*case)
+    key = lp_dual_key(W, v, c)
+    x_lp, _ = solve_lp(W, v, c)
+    de = dual_efficiency(W, v, c)
+    order = np.argsort(-key, kind="stable")
+    xs, ds = np.round(x_lp[order], 9), de[order]
+    assert np.all(np.diff(xs) <= 0)                           # x_lp non-increasing
+    assert np.all(np.diff(ds)[np.diff(xs) == 0] <= 1e-12)     # ties by dual, descending
+    assert feasible(W, greedy(key, W, c), c)

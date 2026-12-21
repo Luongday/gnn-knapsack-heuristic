@@ -14,21 +14,22 @@ gian chạy.
 
 | | 0/1 knapsack (1 ràng buộc) | MKP (5 ràng buộc) |
 |---|---|---|
-| Khoảng cách Greedy → tối ưu | 0.04–1.4% | 1–2% (greedy theo dual LP) |
+| Khoảng cách Greedy → tối ưu | 0.04–1.4% | 0.9–1.7% (greedy theo khóa LP) |
 | Giải chính xác | B&B: 0.2–2.2 ms | HiGHS: 0.56 s (n=50), 5.1 s (n=100) |
-| GNN tốt nhất so với khóa greedy | không hơn (DQN tốt nhất **trùng hệt** Greedy) | hơn ≤ 0.17%, chỉ khi có LP features |
+| GNN tốt nhất so với khóa greedy | không hơn (DQN tốt nhất **trùng hệt** Greedy) | không hơn (so với greedy theo x_lp + dual) |
 | Tương quan hạng của mô hình với khóa greedy | ρ = 0.78–0.97 | ρ = 0.98 |
 | Phần cải thiện thật đến từ | DP trên top-m item | core-ILP quanh điểm cắt greedy |
 
 **Kết luận.** Ở cả hai bài toán, mô hình học được hội tụ về khóa xếp hạng của
-greedy: v/w ở 0/1 KP, dual efficiency ở MKP. Phần cải thiện chất lượng đến từ bước
-tìm kiếm chính xác trên tập con, không đến từ GNN. Trên MKP, core-ILP cổ điển
-(không cần học) đạt 0.9988–0.9992 trong khoảng 110–150 ms, vượt HiGHS dừng ở 200 ms.
+greedy: v/w ở 0/1 KP, khóa LP (x_lp, dual efficiency) ở MKP. Phần cải thiện chất
+lượng đến từ bước tìm kiếm chính xác trên tập con, không đến từ GNN. Trên MKP,
+core-ILP cổ điển (không cần học) đạt 0.9990–0.9993 trong khoảng 145–195 ms, vượt
+HiGHS mặc định dừng ở 200 ms (p < 1e-3).
 
 Báo cáo đầy đủ:
 
 - [`docs/negative_result.md`](docs/negative_result.md): 0/1 knapsack, kết quả âm.
-- [`docs/mkp_result.md`](docs/mkp_result.md): MKP, kết quả dương yếu.
+- [`docs/mkp_result.md`](docs/mkp_result.md): MKP, kết quả null (bản đầu ghi "dương yếu", đã hiệu chỉnh).
 
 <details>
 <summary>Bảng chi tiết 0/1 knapsack (cross_scale, train trên n 10–50)</summary>
@@ -52,12 +53,13 @@ Báo cáo đầy đủ:
 
 | Solver | n50 | n100 | thời gian |
 |---|---|---|---|
-| greedy_dual | 0.9807 | 0.9899 | ~1.3 ms |
+| greedy_dual | 0.9807 | 0.9899 | ~2 ms |
+| greedy theo x_lp + dual (lpdual) | 0.9832 | 0.9913 | ~1.5 ms |
 | GNN (không LP features) | 0.9726 | 0.9822 | ~1.3 ms |
-| GNN + LP features | 0.9824 | 0.9910 | ~2.3 ms |
-| HiGHS dừng ở 200 ms | 0.9984 | 0.9985 | 200 ms |
-| dual + core20 | 0.9988 | 0.9992 | 110–150 ms |
-| GNN + LP + core20 | 0.9993 | 0.9993 | 115–160 ms |
+| GNN + LP features | 0.9824 | 0.9910 | ~2.8 ms |
+| HiGHS dừng ở 200 ms | 0.9983 | 0.9983 | 200 ms |
+| lpdual + core20 | 0.9990 | 0.9993 | 145–195 ms |
+| GNN + LP + core20 | 0.9993 | 0.9993 | 150–200 ms |
 | HiGHS chính xác | 1.0000 | 1.0000 | 0.56 s / 5.1 s |
 
 </details>
@@ -92,13 +94,15 @@ Toàn bộ pipeline MKP nằm trong `src/mkp/` và chạy xong trong khoảng 30
 ```bash
 P=python
 $P -m src.mkp.mkp                                            # self-check
+$P -m pytest tests/test_mkp.py -q                            # 84 test, CPU
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
 $P -m src.mkp.generate data/mkp/test_n100 --count 200  --n 100 --m 5 --seed 3
 $P -m src.mkp.gnn --train data/mkp/train --val data/mkp/val --out results/MKP/gnn_lp.pt --lp_feats
 $P -m src.mkp.evaluate --test_dirs data/mkp/test_n50 data/mkp/test_n100 \
-    --models gnn_lp=results/MKP/gnn_lp.pt --budget_ms 10 50 200 --top_m 20
+    --models gnn_lp=results/MKP/gnn_lp.pt --budget_ms 10 50 200 --top_m 20 \
+    --out results/MKP/eval_v2_m20.json
 ```
 
 ## 0/1 knapsack
@@ -170,6 +174,7 @@ src/
 ├── solvers/        # DP, Greedy, GA, Branch & Bound
 ├── core/           # decode (greedy / DP-subset / beam), loader, config
 └── scripts/        # sinh dữ liệu, đánh giá, phân tích, vẽ biểu đồ, test
+tests/              # test MKP (pytest, CPU)
 configs/            # YAML cho từng phương pháp
 docs/               # báo cáo kết quả
 app.py              # Streamlit dashboard

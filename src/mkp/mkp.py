@@ -23,13 +23,17 @@ def generate_instance(n: int, m: int, tightness: float, rng: np.random.Generator
 
 
 def solve_exact(W, v, c, time_limit: float = 60.0):
-    """Returns (x, value, proven_optimal)."""
+    """Returns (x, value, proven_optimal).
+
+    mip_rel_gap=0: HiGHS' default 1e-4 gap is as large as the effects we measure.
+    No incumbent at the time limit -> x = 0 (always feasible), proven = False.
+    """
     n = len(v)
     res = milp(-v, constraints=LinearConstraint(W, -np.inf, c),
                integrality=np.ones(n), bounds=Bounds(0, 1),
-               options={"time_limit": time_limit})
+               options={"time_limit": time_limit, "mip_rel_gap": 0.0})
     if res.x is None:
-        raise RuntimeError(f"HiGHS found no solution: {res.message}")
+        return np.zeros(n, dtype=np.int8), 0, False
     x = np.round(res.x).astype(np.int8)
     return x, int(v @ x), res.status == 0
 
@@ -60,6 +64,20 @@ def dual_efficiency(W, v, c):
     """v_i / sum_j u_j w_ij with u = LP duals (Pirkul 1987 surrogate key)."""
     _, u = solve_lp(W, v, c)
     return v / (u @ W + 1e-9)
+
+
+def lp_dual_key(W, v, c):
+    """Rank items by x_lp, ties broken by dual efficiency; returned as scores.
+
+    Every fractional LP item has dual efficiency exactly 1 (complementary
+    slackness), so the dual key alone orders the split items by float noise.
+    x_lp carries that information; the dual key orders items with equal x_lp.
+    """
+    x_lp, u = solve_lp(W, v, c)
+    order = np.lexsort((-v / (u @ W + 1e-9), -np.round(x_lp, 9)))
+    key = np.empty(len(v))
+    key[order] = -np.arange(len(v), dtype=float)
+    return key
 
 
 def subset_ilp(scores, W, v, c, top_m: int = 30, time_limit: float = 10.0,
@@ -105,7 +123,7 @@ if __name__ == "__main__":
     W, v, c = generate_instance(30, 5, 0.5, rng)
     x, opt, proven = solve_exact(W, v, c)
     assert proven and np.all(W @ x <= c) and v @ x == opt
-    for key in (scaled_efficiency(W, v, c), dual_efficiency(W, v, c)):
+    for key in (scaled_efficiency(W, v, c), dual_efficiency(W, v, c), lp_dual_key(W, v, c)):
         xg = greedy(key, W, c)
         assert np.all(W @ xg <= c) and v @ xg <= opt
     # subset ILP over all items is exact
@@ -118,4 +136,8 @@ if __name__ == "__main__":
     best = max(int(v2 @ b) for b in (np.array([(k >> i) & 1 for i in range(10)]) for k in range(1024))
                if np.all(W2 @ b <= c2))
     assert solve_exact(W2, v2, c2)[1] == best
+    # no incumbent at the time limit -> empty (feasible) solution, not a crash
+    W3, v3, c3 = generate_instance(100, 5, 0.5, np.random.default_rng(0))
+    x3, val3, proven3 = solve_exact(W3, v3, c3, time_limit=1e-4)
+    assert not proven3 and np.all(W3 @ x3 <= c3) and val3 == v3 @ x3
     print("mkp self-check ok")

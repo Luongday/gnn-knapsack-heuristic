@@ -12,7 +12,8 @@ Reports and README are written in Vietnamese. Code, comments, commits and PRs ar
 ## Environment
 
 - Python: `.venv/bin/python` (3.14, torch 2.14.1+cu130). GPU: RTX 5060 Laptop 8 GB (`--device cuda`).
-  WSL2 with 4 CPU and 5 GB RAM: keep parallel jobs at 4 workers or fewer.
+  WSL2 with 16 logical CPUs and about 10 GB RAM: keep parallel jobs at 4 workers or fewer
+  (more workers slow each other down and distort timings).
 - Run everything from the repo root as modules: `.venv/bin/python -m src.mkp.evaluate ...`.
 - `tail` is aliased oddly in this shell; use `/usr/bin/tail -n N`.
 - `pkill -f <script>.py` from a Bash tool call kills the calling shell too. Use `pgrep` and kill by PID.

@@ -24,9 +24,10 @@ gian chạy.
 greedy: v/w ở 0/1 KP, khóa LP (x_lp, dual efficiency) ở MKP. Phần cải thiện chất
 lượng đến từ bước tìm kiếm chính xác trên tập con, không đến từ GNN. Trên MKP,
 core-ILP cổ điển (không cần học) đạt 0.9990–0.9993 trong khoảng 145–195 ms, vượt
-HiGHS mặc định dừng ở 200 ms (p < 1e-3), và thắng HiGHS ở cùng thời gian, từ 20 ms
-tới 1.3 s. Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed ở n50 nhưng chỉ
-0.02%.
+HiGHS mặc định dừng ở 200 ms (p < 1e-3). Ở cùng thời gian (14 ms tới 1 s, highspy một
+luồng ở cả hai phía), nó thắng HiGHS có warm start, trừ cửa sổ 10 item ở n50 (ngang
+nhau). Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed nhưng nhỏ: 0.02% (cửa sổ
+20, chỉ n50) và 0.04–0.11% (cửa sổ 10).
 
 Báo cáo đầy đủ:
 
@@ -96,7 +97,7 @@ Toàn bộ pipeline MKP nằm trong `src/mkp/` và chạy xong trong khoảng 30
 ```bash
 P=python
 $P -m src.mkp.mkp                                            # self-check
-$P -m pytest tests/test_mkp.py -q                            # 86 test, CPU
+$P -m pytest tests/test_mkp.py -q                            # 92 test, CPU
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2

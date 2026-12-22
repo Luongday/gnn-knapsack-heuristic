@@ -6,6 +6,12 @@ Per instance it runs
   - lpdual+coreM and model+coreM for every window size M,
   - highs=lpdual+coreM: HiGHS given exactly the time lpdual+coreM took on that
     instance, so core-ILP and HiGHS are compared at equal time, instance by instance.
+With --warm, HiGHS (through highspy) also starts from the greedy_lpdual solution:
+  - highs_warm@B ms, and highs_warm=lpdual+coreM at the core-ILP's time; the greedy
+    time counts toward the limit,
+  - hpy=lpdual+coreM: the same highspy call without the start (checks highspy vs scipy).
+The core window is still solved with scipy, so use core_highspy.py for a fair
+core-ILP vs highspy comparison.
 Per-instance ratios and times are saved; the summary prints mean ratio, mean and
 p95 ms, and paired stats (core-ILP vs time-matched HiGHS, model vs lpdual per M).
 
@@ -20,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -28,10 +35,17 @@ import torch
 
 from src.mkp.evaluate import paired, timed
 from src.mkp.gnn import featurize, load_model, predict
-from src.mkp.mkp import greedy, load_instance, lp_dual_key, solve_exact, subset_ilp
+from src.mkp.mkp import greedy, load_instance, lp_dual_key, solve_exact, solve_highs, subset_ilp
 
 
-def run_dir(d: Path, models: dict, windows: list, budget_ms: list, device) -> dict:
+def warm(W, v, c, limit_s: float):
+    """greedy_lpdual, then HiGHS from that solution for what is left of limit_s."""
+    t0 = time.perf_counter()
+    x0 = greedy(lp_dual_key(W, v, c), W, c)
+    return solve_highs(W, v, c, limit_s - (time.perf_counter() - t0), x0)[0]
+
+
+def run_dir(d: Path, models: dict, windows: list, budget_ms: list, device, warm_start=False) -> dict:
     rows = defaultdict(list)
     for f in sorted(d.glob("instance_*.npz")):
         W, v, c, _, opt = load_instance(f)
@@ -42,11 +56,16 @@ def run_dir(d: Path, models: dict, windows: list, budget_ms: list, device) -> di
         rows["greedy_lpdual"].append(r(timed(rows, "greedy_lpdual", lambda: greedy(lp_dual_key(W, v, c), W, c))))
         for b in budget_ms:
             rows[f"highs@{b}ms"].append(r(timed(rows, f"highs@{b}ms", lambda: solve_exact(W, v, c, b / 1000)[0])))
+            if warm_start:
+                rows[f"highs_warm@{b}ms"].append(r(timed(rows, f"highs_warm@{b}ms", lambda: warm(W, v, c, b / 1000))))
         for M in windows:
             name = f"lpdual+core{M}"
             rows[name].append(r(timed(rows, name, lambda: subset_ilp(lp_dual_key(W, v, c), W, v, c, M, core=True))))
             t = rows[f"{name}:ms"][-1] / 1000
             rows[f"highs={name}"].append(r(timed(rows, f"highs={name}", lambda: solve_exact(W, v, c, t)[0])))
+            if warm_start:
+                rows[f"highs_warm={name}"].append(r(timed(rows, f"highs_warm={name}", lambda: warm(W, v, c, t))))
+                rows[f"hpy={name}"].append(r(timed(rows, f"hpy={name}", lambda: solve_highs(W, v, c, t)[0])))
         for mname, (model, lp_feats) in models.items():
             p = timed(rows, mname, lambda: predict(model, featurize(W, v, c, lp_feats), device))
             t_model = rows[f"{mname}:ms"][-1]
@@ -61,6 +80,9 @@ def run_dir(d: Path, models: dict, windows: list, budget_ms: list, device) -> di
     pairs = {}
     for M in windows:
         pairs[f"lpdual+core{M} vs highs=lpdual+core{M}"] = paired(rows[f"lpdual+core{M}"], rows[f"highs=lpdual+core{M}"])
+        if warm_start:
+            pairs[f"lpdual+core{M} vs highs_warm=lpdual+core{M}"] = paired(rows[f"lpdual+core{M}"], rows[f"highs_warm=lpdual+core{M}"])
+            pairs[f"highs_warm=lpdual+core{M} vs hpy=lpdual+core{M}"] = paired(rows[f"highs_warm=lpdual+core{M}"], rows[f"hpy=lpdual+core{M}"])
         for mname in models:
             pairs[f"{mname}+core{M} vs lpdual+core{M}"] = paired(rows[f"{mname}+core{M}"], rows[f"lpdual+core{M}"])
     return {"summary": summary, "paired": pairs,
@@ -81,7 +103,9 @@ def plot(inputs: list, out: Path) -> None:
         for k in s:
             if k.startswith("highs@"):
                 groups["HiGHS (budget)"].append(k)
-            elif "+core" in k and not k.startswith("highs="):
+            elif k.startswith("highs_warm@"):
+                groups["HiGHS warm start (budget)"].append(k)
+            elif "+core" in k and "=" not in k:
                 groups[k.split("+core")[0] + "+core (M)"].append(k)
         for label, keys in groups.items():
             keys.sort(key=lambda k: s[k]["ms"])
@@ -96,7 +120,7 @@ def plot(inputs: list, out: Path) -> None:
         for j, k in enumerate(greedy_keys):  # alternate label side so close points stay readable
             ax.annotate(k, (s[k]["ms"], gap(k)), fontsize=7, textcoords="offset points",
                         xytext=(3, -10 if j % 2 else 5))
-        ax.set(xscale="log", yscale="log", xlabel="mean ms / instance (CPU, 1 thread)",
+        ax.set(xscale="log", yscale="log", xlabel="mean ms / instance (CPU)",
                ylabel="1 - ratio (mean gap to optimum)", title=Path(d).name)
         ax.grid(True, which="both", alpha=0.3)
         ax.legend(fontsize=8)
@@ -112,6 +136,7 @@ def main() -> None:
     ap.add_argument("--models", nargs="*", default=[], help="name=checkpoint.pt")
     ap.add_argument("--windows", type=int, nargs="+", default=[10, 15, 20, 25, 30])
     ap.add_argument("--budget_ms", type=int, nargs="+", default=[5, 10, 20, 50, 100, 200, 500, 1000, 2000])
+    ap.add_argument("--warm", action="store_true", help="add HiGHS warm-started from greedy_lpdual (needs highspy)")
     ap.add_argument("--out", type=Path, default=Path("results/MKP/anytime.json"))
     ap.add_argument("--plot", type=Path, help="write a ratio-vs-time figure")
     ap.add_argument("--inputs", type=Path, nargs="*", help="JSON files to plot (default: --out)")
@@ -126,7 +151,7 @@ def main() -> None:
             models[name] = load_model(path, device)
         out = {}
         for d in args.test_dirs:
-            out[str(d)] = res = run_dir(d, models, args.windows, args.budget_ms, device)
+            out[str(d)] = res = run_dir(d, models, args.windows, args.budget_ms, device, args.warm)
             print(f"\n== {d}")
             for k, st in sorted(res["summary"].items(), key=lambda kv: kv[1]["ms"]):
                 print(f"  {k:28} ratio {st['ratio']:.5f}  ms {st['ms']:8.1f}  p95 {st['ms_p95']:8.1f}")

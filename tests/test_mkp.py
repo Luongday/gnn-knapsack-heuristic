@@ -310,3 +310,47 @@ def test_seeds_groups_by_seed_suffix_and_keeps_lpdual_only():
     out = seeds.summarize(res)
     assert [s["diff"] for s in out["g vs greedy_lpdual"]] == [1, 2]
     assert set(out) == {"g vs greedy_lpdual", "g+core20 vs lpdual+core20"}
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_solve_highs_matches_brute_force_and_keeps_warm_start(case):
+    pytest.importorskip("highspy")
+    from src.mkp.mkp import solve_highs
+    W, v, c = inst(*case)
+    x, val, proven = solve_highs(W, v, c)
+    assert proven and feasible(W, x, c) and val == v @ x == brute_force(W, v, c)
+    # with no time to search, a warm start still returns at least the start value
+    x0 = greedy(lp_dual_key(W, v, c), W, c)
+    xw, valw, _ = solve_highs(W, v, c, time_limit=1e-6, x0=x0)
+    assert feasible(W, xw, c) and valw >= v @ x0
+
+
+def test_anytime_warm_start_rows(tmp_path):
+    pytest.importorskip("highspy")
+    d = tmp_path / "t"
+    _write_dir(d, 2)
+    res = anytime.run_dir(d, {}, windows=[4], budget_ms=[1, 5000], device=torch.device("cpu"),
+                          warm_start=True)
+    s, pi = res["summary"], res["per_instance"]
+    assert s["highs_warm@5000ms"]["ratio"] == pytest.approx(1.0)
+    # warm start never ends below the greedy it starts from
+    assert all(a >= g - 1e-12 for a, g in zip(pi["highs_warm@1ms"], pi["greedy_lpdual"]))
+    assert all(a >= g - 1e-12 for a, g in zip(pi["highs_warm=lpdual+core4"], pi["greedy_lpdual"]))
+    assert "lpdual+core4 vs highs_warm=lpdual+core4" in res["paired"]
+    assert "hpy=lpdual+core4" in s
+
+
+def test_core_highspy_rows(tmp_path):
+    pytest.importorskip("highspy")
+    from src.mkp import core_highspy
+    from src.mkp.mkp import solve_highs
+    W, v, c = inst(*CASES[0])
+    key = lp_dual_key(W, v, c)
+    # the window ILP is solved to optimality, so the library cannot change its value
+    a, b = (subset_ilp(key, W, v, c, top_m=4, core=True, solver=s) for s in (solve_exact, solve_highs))
+    assert v @ a == v @ b
+    d = tmp_path / "t"
+    _write_dir(d, 3)
+    rows = core_highspy.run_dir(d, windows=[4], budget_ms=[5000], workers=2)
+    assert set(rows) == {k + s for k in ("core4", "full4", "warm4", "warm@5000") for s in ("", ":ms")}
+    assert len(rows["core4"]) == 3 and rows["warm@5000"] == pytest.approx([1.0] * 3)

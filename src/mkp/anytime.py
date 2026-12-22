@@ -90,14 +90,17 @@ def run_dir(d: Path, models: dict, windows: list, budget_ms: list, device, warm_
 
 
 def plot(inputs: list, out: Path) -> None:
+    plot_dirs([(d, res["summary"]) for p in inputs for d, res in json.loads(Path(p).read_text()).items()], out)
+
+
+def plot_dirs(dirs: list, out: Path) -> None:
+    """dirs: [(test dir, {method: {"ratio", "ms"}})], methods named as in run_dir."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    dirs = [(d, res) for p in inputs for d, res in json.loads(Path(p).read_text()).items()]
     fig, axes = plt.subplots(1, len(dirs), figsize=(6 * len(dirs), 4.5), squeeze=False)
-    for ax, (d, res) in zip(axes[0], dirs):
-        s = res["summary"]
+    for ax, (d, s) in zip(axes[0], dirs):
         gap = lambda k: max(1 - s[k]["ratio"], 1e-5)  # ratios can exceed 1 by solver tolerance
         groups = defaultdict(list)
         for k in s:

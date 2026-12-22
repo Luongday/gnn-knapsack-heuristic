@@ -24,9 +24,9 @@ gian chạy.
 greedy: v/w ở 0/1 KP, khóa LP (x_lp, dual efficiency) ở MKP. Phần cải thiện chất
 lượng đến từ bước tìm kiếm chính xác trên tập con, không đến từ GNN. Trên MKP,
 core-ILP cổ điển (không cần học) đạt 0.9990–0.9993 trong khoảng 145–195 ms, vượt
-HiGHS mặc định dừng ở 200 ms (p < 1e-3). Ở cùng thời gian (14 ms tới 1 s, highspy một
-luồng ở cả hai phía), nó thắng HiGHS có warm start, trừ cửa sổ 10 item ở n50 (ngang
-nhau). Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed nhưng nhỏ: 0.02% (cửa sổ
+HiGHS mặc định dừng ở 200 ms (p < 1e-3). Ở cùng thời gian (12 ms tới 0.9 s, highspy một
+luồng ở cả hai phía, 3 lượt đo), nó thắng HiGHS có warm start, trừ cửa sổ 10 item ở n50
+(chênh lệch không có ý nghĩa, p = 0.06). Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed nhưng nhỏ: 0.02% (cửa sổ
 20, chỉ n50) và 0.04–0.11% (cửa sổ 10).
 
 Báo cáo đầy đủ:
@@ -173,6 +173,7 @@ src/
 │   ├── gnn.py        # GNN hai phía item–ràng buộc
 │   ├── evaluate.py   # baseline, HiGHS theo ngân sách thời gian, so sánh theo cặp
 │   ├── anytime.py    # đường ratio–thời gian, core-ILP so với HiGHS cùng thời gian
+│   ├── core_highspy.py  # core-ILP so với highspy một luồng, cùng thời gian, có warm start
 │   └── seeds.py      # tổng hợp so sánh theo cặp qua nhiều seed train
 ├── gnn/            # GNN có giám sát cho 0/1 KP (GIN + global context, đồ thị kNN/conflict)
 ├── rl/             # REINFORCE, DQN, S2V-DQN

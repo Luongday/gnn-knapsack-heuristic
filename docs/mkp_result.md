@@ -14,8 +14,8 @@ mạnh nhất không?
 >
 > **Bổ sung 2026-12-22.** Các số HiGHS ở §2–2.6 gọi HiGHS 1.12.0 qua
 > `scipy.optimize.milp`, yếu hơn highspy 1.16.1. §2.7 đo lại với highspy, một luồng, ở cả
-> hai phía: core-ILP vẫn thắng ở cùng thời gian, trừ n50 với M = 10 (ngang highspy có
-> warm start).
+> hai phía và lặp lại 3 lượt: core-ILP vẫn thắng ở cùng thời gian, trừ n50 với M = 10
+> (không khác biệt có ý nghĩa so với highspy có warm start).
 
 ## Tóm tắt
 
@@ -31,15 +31,16 @@ mạnh nhất không?
    - Ở core30: không khác biệt ở cả hai kích thước (p = 0.33 / 0.38).
    - Với cửa sổ M = 10, GNN hơn rõ hơn và lặp lại qua 5 seed: +0.11% ở n50 (5/5 seed
      p < 0.05), +0.04% ở n100 (4/5). Một phần lợi thế này có thể do GNN chạy lâu hơn
-     1–2 ms. Với M = 15 lợi thế nhỏ và chỉ 1/5 seed có ý nghĩa (§2.5).
+     0.5–2 ms. Với M = 15 và M = 25 lợi thế nhỏ, không quá 1/5 seed có ý nghĩa (§2.5).
 4. **Thủ tục tìm kiếm quan trọng hơn mô hình.** Core-ILP cổ điển (khóa lpdual, cửa
    sổ 20 item) đạt 0.9990 / 0.9993 trong 144 / 195 ms. Khoảng cách greedy → core
    (0.8–1.6%) lớn hơn nhiều so với mọi chênh lệch giữa gnn_lp và khóa cổ điển.
 5. **So ở cùng thời gian, core-ILP thắng HiGHS.** Với highspy một luồng ở cả hai phía và
-   M = 10–30, core-ILP thắng ở 19/20 phép so (p ≤ 0.0011), kể cả khi HiGHS được warm start
-   bằng nghiệm greedy (hơn 0.05–0.42% ở n100, 0.09–0.13% ở n50 với M ≥ 15). Ngoại lệ:
-   n50/M = 10 ngang highspy warm (p = 0.21). Khi được nhiều thời gian hơn core30, HiGHS
-   bắt kịp ở n50 (trung bình khoảng 0.4 s); ở n100 nó vẫn kém sau 1.7 s (§2.7).
+   M = 10–30, core-ILP thắng ở 19/20 phép so, trong cả 3 lượt đo (p < 0.001), kể cả khi
+   HiGHS được warm start bằng nghiệm greedy (hơn 0.05–0.43% ở n100, 0.09–0.14% ở n50 với
+   M ≥ 15). Ngoại lệ: n50/M = 10 so với highspy warm (p = 0.06). Khi được nhiều thời gian
+   hơn core30, HiGHS vượt lên ở n50 (trung bình khoảng 0.4 s); ở n100 nó vẫn kém sau
+   1.7 s (§2.7).
 
 Kết luận: trên MKP m = 5, n ≤ 100, GNN hai phía học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không vượt được khóa xếp hạng dựng thẳng từ chính thông
@@ -93,7 +94,7 @@ m = 10, n = 100 bị loại vì HiGHS chạm giới hạn 60 s ở 4/10 instance
 
 Về số luồng: torch chạy một luồng (`torch.set_num_threads(1)`). HiGHS qua scipy (§2–2.6)
 chạy với số luồng mặc định vì `milp` không có tuỳ chọn này; đo trên 40 instance n50, nó dùng
-trung bình 1.3 lõi. Chỉ §2.7 ép HiGHS chạy một luồng.
+trung bình 1.3 lõi. Chỉ §2.7 (và hai dòng core25 ở §2.5) dùng highspy một luồng.
 
 Ratio = giá trị / tối ưu, trung bình trên 200 instance. Thời gian tính trên mỗi
 instance, trên CPU, đã gồm cả thời gian giải LP
@@ -175,8 +176,8 @@ start: xem §2.7.
 
 Train thêm 4 seed (`--seed 1..4`, cùng dữ liệu và siêu tham số; seed 0 là mô hình ở
 trên). Val greedy ratio của 5 seed: 0.9829–0.9834. Cả 5 được đánh giá trong cùng một
-lượt (`results/MKP/eval_seeds_m10.json`, `_m15`, `_m20`, `_m30`). Chênh lệch là
-gnn_lp trừ lpdual, cùng thủ tục; "±" là độ lệch chuẩn giữa các seed.
+lượt (`results/MKP/eval_seeds_m10.json`, `_m15`, `_m20`, `_m30`). Hai dòng core25 lấy từ
+lượt 1 của §2.7 (highspy). Chênh lệch là gnn_lp trừ lpdual, cùng thủ tục; "±" là độ lệch chuẩn giữa các seed.
 
 | Tập | Thủ tục | chênh trung bình ± sd | khoảng [min, max] | seed có p < 0.05 |
 |---|---|---|---|---|
@@ -190,6 +191,8 @@ gnn_lp trừ lpdual, cùng thủ tục; "±" là độ lệch chuẩn giữa cá
 | n100 | core10 | **+0.00039 ± 0.00013** | [+0.00029, +0.00062] | 4/5 |
 | n50 | core15 | +0.00030 ± 0.00016 | [+0.00014, +0.00056] | 1/5 |
 | n100 | core15 | +0.00009 ± 0.00014 | [−0.00013, +0.00023] | 1/5 |
+| n50 | core25 | +0.00009 ± 0.00005 | [+0.00002, +0.00016] | 1/5 |
+| n100 | core25 | +0.00002 ± 0.00003 | [−0.00004, +0.00003] | 0/5 |
 
 - Ở greedy, cả 5 seed đều thua lpdual; ở n100 có 2 seed thua có ý nghĩa.
 - Ở n50/core20, cả 5 seed đều hơn và 4/5 có p < 0.05 (p = 0.005–0.015, seed 1 có
@@ -198,15 +201,18 @@ gnn_lp trừ lpdual, cùng thủ tục; "±" là độ lệch chuẩn giữa cá
 - Ở M = 10, cả 5 seed đều hơn ở cả hai kích thước, kể cả n100 mà mô hình không được
   train. Seed 0 là seed tốt nhất ở n100 (+0.00062), nên số một seed ở §2.6 hơi lạc quan.
 - Ở M = 15, kết quả của seed 0 (p = 0.002 ở n50, p = 0.03 ở n100) không lặp lại: chỉ
-  seed đó có p < 0.05.
+  seed đó có p < 0.05. Ở M = 25, cả 5 seed đều dương ở n50 nhưng chỉ 1/5 có ý nghĩa; ở n100
+  không có lợi thế.
 - Thời gian core20 của các seed nằm trong khoảng ±5% so với lpdual+core20, nên đây là so
   sánh ở cùng thời gian. Ở core10, GNN chậm hơn 1–2 ms (n50: 19.5–20.8 ms so với
   18.4 ms, tức 6–13%; n100: 1–6%). Nội suy tuyến tính giữa core10 và core15 của lpdual,
   1.7 ms thêm ở n50 đáng giá khoảng +0.0003, nên một phần của +0.0011 là do thời gian.
+  Đo bằng highspy (§2.7, cả 3 lượt), GNN chậm hơn 0.6–1.9 ms ở n50 (5–16%) và 0.5–1.5 ms ở
+  n100 (4–12%); ratio không đổi.
 - Các seed dùng chung tập test, nên p của 5 seed không độc lập; không gộp chúng thành
   một p.
 
-### 2.6 Đường ratio–thời gian
+### 2.6 Đường ratio–thời gian, HiGHS qua scipy
 
 `src/mkp/anytime.py` chạy, trên từng instance:
 - HiGHS với ngân sách 5–2000 ms,
@@ -215,11 +221,7 @@ gnn_lp trừ lpdual, cùng thủ tục; "±" là độ lệch chuẩn giữa cá
   chính instance đó. Đây là so sánh theo cặp ở cùng thời gian.
 
 Mọi M đã chạy đều được báo cáo. Dữ liệu: `results/MKP/anytime_n50.json`,
-`anytime_n100.json`.
-
-![ratio theo thời gian](mkp_anytime.png)
-
-Trục y là 1 − ratio (khoảng cách trung bình tới tối ưu), cả hai trục log.
+`anytime_n100.json`. Hình ở §2.7 vẽ từ số đo bằng highspy.
 
 | Tập | Thủ tục | ms | lpdual+core | HiGHS cùng thời gian | chênh | p | gnn_lp+core − lpdual+core | p |
 |---|---|---|---|---|---|---|---|---|
@@ -246,7 +248,6 @@ vì bài toán con khó dần theo M.
   hơn, và gnn_lp+core hơn lpdual+core tới 0.1% (n50 core10). Lợi thế giảm dần khi M
   tăng. Sau hiệu chỉnh Bonferroni cho 10 phép so GNN, còn n100/core10 (p = 0.005) và
   n50/core15 (p = 0.02). Với 5 seed (§2.5), M = 10 lặp lại, còn M = 15 thì không.
-  M = 25 mới đo với một seed.
 - Lợi thế của GNN (≤ 0.1% với seed 0) nhỏ hơn nhiều so với lợi thế của core-ILP so với HiGHS ở
   cùng thời gian (0.06–2.4%).
 
@@ -259,53 +260,93 @@ luồng. Trên từng instance:
 - `core`: lpdual+coreM, bài toán con giải bằng highspy.
 - `highspy`: highspy giải toàn bài toán, cho đúng thời gian mà `core` vừa dùng.
 - `warm`: như trên, khởi đầu từ nghiệm greedy_lpdual. Thời gian greedy trừ vào ngân sách.
-- `warm@B`: warm start với ngân sách cố định B ms.
+- `gnn_lp+core`: như `core` nhưng cửa sổ lấy từ điểm của GNN.
+- `highspy@B`, `warm@B`: không và có warm start, ngân sách cố định B ms.
 
-Dữ liệu: `results/MKP/core_highspy.json` (có thời gian thật của mọi lần chạy).
+Toàn bộ được đo 3 lượt (`results/MKP/core_highspy_r1.json`, `_r2`, `_r3`, có thời gian thật
+của mọi lần chạy). Lượt 1 chạy cả 5 seed GNN; lượt 2 và 3 chỉ chạy seed 0. Trong bảng, ratio
+và ms là trung bình 3 lượt; p tính từ trung bình 3 lượt của từng instance.
 
 | Tập | M | ms | core | highspy | warm | core − highspy | p | core − warm | p |
 |---|---|---|---|---|---|---|---|---|---|
-| n50 | 10 | 14 | 0.99231 | 0.98406 | 0.99151 | +0.00825 | 5e-9 | +0.00080 | 0.21 |
-| n50 | 15 | 28 | 0.99764 | 0.99644 | 0.99632 | +0.00120 | 0.0011 | +0.00132 | 2e-4 |
-| n50 | 20 | 73 | 0.99902 | 0.99795 | 0.99794 | +0.00108 | 1e-6 | +0.00108 | 7e-8 |
-| n50 | 25 | 155 | 0.99957 | 0.99860 | 0.99864 | +0.00098 | 4e-7 | +0.00093 | 1e-6 |
-| n50 | 30 | 243 | 0.99985 | 0.99896 | 0.99900 | +0.00089 | 6e-8 | +0.00085 | 4e-7 |
-| n100 | 10 | 14 | 0.99550 | 0.97238 | 0.99315 | +0.02312 | 1e-34 | +0.00236 | 5e-13 |
-| n100 | 15 | 28 | 0.99817 | 0.98067 | 0.99396 | +0.01751 | 7e-33 | +0.00421 | 4e-28 |
-| n100 | 20 | 98 | 0.99925 | 0.99756 | 0.99813 | +0.00170 | 6e-17 | +0.00112 | 3e-18 |
-| n100 | 25 | 398 | 0.99964 | 0.99915 | 0.99916 | +0.00049 | 3e-10 | +0.00048 | 1e-11 |
-| n100 | 30 | 984 | 0.99985 | 0.99936 | 0.99936 | +0.00049 | 5e-13 | +0.00049 | 1e-15 |
+| n50 | 10 | 12 | 0.99231 | 0.98260 | 0.99114 | +0.00971 | 2e-12 | +0.00117 | 0.06 |
+| n50 | 15 | 26 | 0.99764 | 0.99631 | 0.99625 | +0.00134 | 5e-4 | +0.00139 | 8e-5 |
+| n50 | 20 | 67 | 0.99902 | 0.99802 | 0.99804 | +0.00100 | 4e-6 | +0.00098 | 4e-7 |
+| n50 | 25 | 139 | 0.99957 | 0.99865 | 0.99864 | +0.00093 | 4e-7 | +0.00094 | 4e-7 |
+| n50 | 30 | 220 | 0.99985 | 0.99895 | 0.99899 | +0.00090 | 8e-8 | +0.00086 | 3e-7 |
+| n100 | 10 | 12 | 0.99550 | 0.97238 | 0.99315 | +0.02312 | 1e-34 | +0.00236 | 5e-13 |
+| n100 | 15 | 27 | 0.99817 | 0.98011 | 0.99391 | +0.01806 | 7e-33 | +0.00426 | 3e-28 |
+| n100 | 20 | 96 | 0.99925 | 0.99761 | 0.99815 | +0.00164 | 2e-16 | +0.00110 | 6e-18 |
+| n100 | 25 | 386 | 0.99964 | 0.99916 | 0.99916 | +0.00048 | 2e-10 | +0.00048 | 7e-12 |
+| n100 | 30 | 931 | 0.99985 | 0.99935 | 0.99933 | +0.00050 | 2e-13 | +0.00052 | 3e-16 |
 
-- **Core-ILP thắng ở 19/20 phép so**, và cả 19 còn ý nghĩa sau hiệu chỉnh Bonferroni (× 20).
-  Ở n50/M = 10, nó không khác biệt có ý nghĩa so với warm start.
-- **Warm start chỉ giúp khi thời gian rất ngắn:** n50/M = 10 (+0.0075) và n100/M = 10, 15
-  (+0.021, +0.013), đều p < 1e-11. Các điểm còn lại không khác highspy thường (p ≥ 0.08).
-- HiGHS thường vượt giới hạn thời gian khoảng 1 ms, vì dựng mô hình nằm ngoài
-  `time_limit`. Sai lệch này có lợi cho HiGHS.
+- **Core-ILP thắng ở 19/20 phép so, trong cả 3 lượt.** p lớn nhất của 19 phép so này trong
+  một lượt là 9e-4, nên tất cả còn ý nghĩa sau hiệu chỉnh Bonferroni (× 20). Ở n50/M = 10,
+  core hơn warm start 0.12% nhưng không có ý nghĩa (p = 0.06–0.07 ở từng lượt).
+- **Warm start chỉ giúp rõ khi thời gian rất ngắn:** n50/M = 10 (+0.0085) và n100/M = 10, 15
+  (+0.021, +0.014), đều p < 1e-14. Ở n100/M = 20 nó hơn 0.0005 (p = 0.06). Các điểm còn lại
+  không khác highspy thường (p ≥ 0.4).
 - Ratio của core bằng đúng bản giải bằng scipy trên mọi instance; thư viện chỉ đổi thời gian.
 
-HiGHS có warm start theo ngân sách cố định:
+![ratio theo thời gian](mkp_anytime.png)
 
-| B (ms) | n50 ratio | n50 ms | n100 ratio | n100 ms |
+Hình vẽ từ lượt 2, GNN là seed 0. Trục y là 1 − ratio (khoảng cách trung bình tới tối ưu,
+chặn dưới ở 1e-5), cả hai trục log.
+
+HiGHS theo ngân sách cố định (trung bình 3 lượt; ms là của warm):
+
+| B (ms) | n50 highspy | n50 warm | n50 ms | n100 highspy | n100 warm | n100 ms |
+|---|---|---|---|---|---|---|
+| 5 | 0.96911 | 0.98910 | 6 | 0.97227 | 0.99315 | 6 |
+| 10 | 0.97119 | 0.98910 | 11 | 0.97257 | 0.99315 | 11 |
+| 20 | 0.99578 | 0.99604 | 21 | 0.97257 | 0.99315 | 21 |
+| 50 | 0.99773 | 0.99777 | 51 | 0.99764 | 0.99768 | 51 |
+| 100 | 0.99844 | 0.99842 | 99 | 0.99845 | 0.99855 | 101 |
+| 200 | 0.99908 | 0.99898 | 188 | 0.99897 | 0.99896 | 201 |
+| 500 | 0.99975 | 0.99962 | 330 | 0.99924 | 0.99926 | 492 |
+| 1000 | 0.99998 | 0.99997 | 386 | 0.99944 | 0.99943 | 939 |
+| 2000 | 1.00000 | 1.00000 | 411 | 0.99969 | 0.99965 | 1673 |
+
+- **n50:** HiGHS vượt core30 (0.99985, 220 ms) khi được nhiều thời gian hơn. warm@1000
+  (386 ms) hơn 0.012% (p = 0.01), warm@2000 (411 ms) hơn 0.015% (p = 0.001) và giải xong
+  trước giới hạn ở ít nhất 99.5% instance (median khoảng 320 ms).
+- **n100:** ở ngân sách 2000 ms (1.7 s), cả hai bản HiGHS vẫn kém core30 (0.93 s): highspy
+  không warm start kém 0.016% (p = 0.004), warm kém 0.020% (p = 4e-5). Cả hai ngang core25
+  (0.39 s, p ≥ 0.36).
+
+**GNN bên trong core, đo bằng highspy.** So với lpdual+core, chênh lệch là của §2.5: lặp lại
+ở M = 10 (cả hai kích thước) và ở n50/M = 20, giảm dần khi M lớn lên. Để so với HiGHS có warm
+start, một lượt riêng cho HiGHS đúng thời gian mà gnn_lp+core vừa dùng trên từng instance
+(`results/MKP/core_highspy_gnn.json`, 5 seed; "±" là độ lệch chuẩn giữa các seed):
+
+| M | n50: gnn_lp+core − warm | seed có p < 0.05 | n100: gnn_lp+core − warm | seed có p < 0.05 |
 |---|---|---|---|---|
-| 20 | 0.99538 | 21 | 0.99315 | 21 |
-| 50 | 0.99769 | 51 | 0.99748 | 51 |
-| 100 | 0.99827 | 100 | 0.99853 | 101 |
-| 200 | 0.99895 | 190 | 0.99894 | 201 |
-| 500 | 0.99959 | 346 | 0.99925 | 492 |
-| 1000 | 0.99993 | 415 | 0.99942 | 943 |
-| 2000 | 0.99998 | 453 | 0.99963 | 1695 |
+| 10 | +0.00153 ± 0.00053 | 3/5 | +0.00274 ± 0.00013 | 5/5 |
+| 15 | +0.00150 ± 0.00010 | 5/5 | +0.00422 ± 0.00012 | 5/5 |
+| 20 | +0.00125 ± 0.00011 | 5/5 | +0.00109 ± 0.00005 | 5/5 |
+| 25 | +0.00099 ± 0.00009 | 5/5 | +0.00052 ± 0.00004 | 5/5 |
+| 30 | +0.00077 ± 0.00006 | 5/5 | +0.00046 ± 0.00002 | 5/5 |
 
-- **n50:** HiGHS bắt kịp khi được nhiều thời gian hơn. warm@1000 (415 ms) ngang core30
-  (243 ms) với p = 0.13; warm@2000 (453 ms) hơn 0.014% (p = 0.003), và giải xong trước giới
-  hạn ở 98.5% instance (median 354 ms).
-- **n100:** warm@2000 (1.7 s) vẫn kém core30 (0.98 s) 0.022% (p = 3e-5).
+Ở 9 điểm ngoài n50/M = 10, p ≤ 9e-6 với mọi seed; lpdual+core cũng thắng ở cả 9 điểm đó, nên
+lợi thế so với HiGHS đến từ core-ILP, không cần GNN. Ở n50/M = 10, cả 5 seed đều hơn nhưng chỉ
+3/5 có ý nghĩa: kết quả tại điểm này chưa chắc chắn, giống lpdual+core.
 
 Lưu ý khi đọc số:
+- **Dao động giữa 3 lượt nhỏ.** 3 lượt dùng cùng 200 instance và chạy liền nhau, nên chúng chỉ
+  đo nhiễu thời gian, không phải 3 lần lặp độc lập. Ratio của core giống hệt. Thời gian trung
+  bình của core lệch không quá 2.6% (n50) và 5.5% (n100). Ratio của HiGHS ở cùng thời gian lệch không quá
+  0.00014, trừ n50/M = 10 không warm start (0.0006).
+- HiGHS thường vượt giới hạn thời gian 0.5–1 ms, vì dựng mô hình nằm ngoài `time_limit`.
+  Sai lệch này có lợi cho HiGHS. Lần vượt lớn nhất trong 3 lượt là 39 ms (ngân sách 2000 ms).
 - Đo với 4 tiến trình song song trên 8 lõi vật lý. So với chạy một tiến trình (24 instance
   n50), thời gian tăng 1–16%, gần đều giữa các phương pháp. Mọi phép so theo cặp nằm trong
   cùng một tiến trình.
 - Không so ms ở đây với §2–2.6, vì khác thư viện, số luồng và cách chạy.
+- Bản công bố trước trong ngày (`core_highspy.json`, một lượt) tính cả thời gian import
+  highspy vào lần gọi đầu của mỗi tiến trình. Nay mỗi tiến trình chạy nháp một lần trước khi
+  đo. Ngoài ra, cả lượt đó chậm hơn khoảng 6–10% (trung vị trên từng instance, đã bỏ 8
+  instance đầu), nên import không giải thích hết khác biệt. Kết luận 19/20 không đổi. Phép so
+  warm@1000 với core30 ở n50 nhạy với tốc độ máy: p = 0.13 ở lượt cũ, 0.005–0.014 ở 3 lượt mới.
 - Mặc định highspy chạy nhiều luồng (đo được khoảng 3.2 lõi). Một lượt đo trước trong ngày
   (`anytime_warm_n*.json`) mắc lỗi này và giải core bằng scipy, nên không dùng ở đây.
 
@@ -330,11 +371,11 @@ Lưu ý khi đọc số:
 
 ### Giới hạn còn lại
 
-- 5 seed train cho M = 10, 15, 20 và 30; M = 25 mới đo một seed.
 - Chỉ m = 5, n ∈ {50, 100}, train trên n50; chưa thử OR-Library cb (n tới 500, m tới 30).
-- Bảng §2 và §2.3–2.6 cùng hình `mkp_anytime.png` dùng HiGHS qua scipy, số luồng mặc định,
-  nên đánh giá thấp HiGHS. gnn_lp+core chưa đo lại với highspy.
-- Mỗi phép đo thời gian ở §2.6–2.7 chạy một lượt; chưa đo dao động giữa các lượt.
+- Bảng §2 và §2.3–2.6 dùng HiGHS qua scipy, số luồng mặc định, nên đánh giá thấp HiGHS.
+  Phép so với HiGHS cần đọc ở §2.7.
+- Ba lượt đo ở §2.7 chạy trên cùng một máy, trong cùng một buổi; chưa thử máy khác. §2.6 chạy
+  một lượt.
 - Nhãn tối ưu của dữ liệu đang có chỉ đúng tới gap 1e-4.
 
 ## 4. Hướng tiếp theo
@@ -376,9 +417,10 @@ for s in 1 2 3 4; do
   $P -m src.mkp.gnn --train data/mkp/train --val data/mkp/val --lp_feats --seed $s \
       --out results/MKP/gnn_lp_s$s.pt
 done
-M="gnn_lp_s0=results/MKP/gnn_lp.pt"; for s in 1 2 3 4; do M="$M gnn_lp_s$s=results/MKP/gnn_lp_s$s.pt"; done
+MODELS="gnn_lp_s0=results/MKP/gnn_lp.pt"
+for s in 1 2 3 4; do MODELS="$MODELS gnn_lp_s$s=results/MKP/gnn_lp_s$s.pt"; done
 for W in 10 15 20 30; do
-  $P -m src.mkp.evaluate --test_dirs data/mkp/test_n50 data/mkp/test_n100 --models $M \
+  $P -m src.mkp.evaluate --test_dirs data/mkp/test_n50 data/mkp/test_n100 --models $MODELS \
       --budget_ms 200 --top_m $W --out results/MKP/eval_seeds_m$W.json
 done
 $P -m src.mkp.seeds results/MKP/eval_seeds_m{10,15,20,30}.json
@@ -386,14 +428,22 @@ for n in 50 100; do   # khoảng 25 / 40 phút
   $P -m src.mkp.anytime --test_dirs data/mkp/test_n$n --models gnn_lp=results/MKP/gnn_lp.pt \
       --out results/MKP/anytime_n$n.json
 done
-$P -m src.mkp.anytime --plot docs/mkp_anytime.png \
-    --inputs results/MKP/anytime_n50.json results/MKP/anytime_n100.json
 ```
 
-HiGHS qua highspy (§2.7, cần `highspy==1.16.1` để khớp số), khoảng 10 phút:
+HiGHS qua highspy (§2.7, cần `highspy==1.16.1` để khớp số), khoảng 15 phút mỗi lượt với một
+mô hình. `$MODELS` là danh sách 5 seed ở trên:
 
 ```bash
-$P -m src.mkp.core_highspy --test_dirs data/mkp/test_n50 data/mkp/test_n100
+D="data/mkp/test_n50 data/mkp/test_n100"; B="5 10 20 50 100 200 500 1000 2000"
+$P -m src.mkp.core_highspy --test_dirs $D --budget_ms $B --models $MODELS \
+    --out results/MKP/core_highspy_r1.json
+for r in 2 3; do
+  $P -m src.mkp.core_highspy --test_dirs $D --budget_ms $B \
+      --models gnn_lp_s0=results/MKP/gnn_lp.pt --out results/MKP/core_highspy_r$r.json
+done
+$P -m src.mkp.core_highspy --test_dirs $D --budget_ms --models $MODELS \
+    --out results/MKP/core_highspy_gnn.json   # GNN so với HiGHS ở thời gian của GNN, khoảng 20 phút
+$P -m src.mkp.core_highspy --out results/MKP/core_highspy_r2.json --plot docs/mkp_anytime.png
 ```
 
 `eval_v2_m*.json` lưu ratio từng instance (`per_instance`) và các phép so theo cặp

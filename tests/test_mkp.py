@@ -351,6 +351,15 @@ def test_core_highspy_rows(tmp_path):
     assert v @ a == v @ b
     d = tmp_path / "t"
     _write_dir(d, 3)
-    rows = core_highspy.run_dir(d, windows=[4], budget_ms=[5000], workers=2)
-    assert set(rows) == {k + s for k in ("core4", "full4", "warm4", "warm@5000") for s in ("", ":ms")}
-    assert len(rows["core4"]) == 3 and rows["warm@5000"] == pytest.approx([1.0] * 3)
+    gnn.save_model(gnn.MKPGNN(2, 2, 8, 1), tmp_path / "g.pt", True, 8, 1)
+    rows = core_highspy.run_dir(d, windows=[12], budget_ms=[5000], workers=2,
+                                models=[("g", tmp_path / "g.pt")])
+    names = ("greedy", "core12", "full12", "warm12", "g+core12", "g+warm12", "warm@5000", "full@5000")
+    assert set(rows) == {k + s for k in names for s in ("", ":ms")}
+    # n = 12: a window of all items is exact whatever the scores
+    for k in ("core12", "g+core12", "warm@5000", "full@5000"):
+        assert rows[k] == pytest.approx([1.0] * 3)
+    s = core_highspy.summary(rows)
+    assert set(s) == {"greedy_lpdual", "lpdual+core12", "g+core12", "highs@5000ms", "highs_warm@5000ms"}
+    anytime.plot_dirs([("t", s)], tmp_path / "a.png")
+    assert (tmp_path / "a.png").stat().st_size > 0

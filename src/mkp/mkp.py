@@ -38,6 +38,45 @@ def solve_exact(W, v, c, time_limit: float = 60.0):
     return x, int(v @ x), res.status == 0
 
 
+def solve_highs(W, v, c, time_limit: float = 60.0, x0=None):
+    """solve_exact through highspy, which can start from a feasible solution x0.
+
+    scipy's milp has no warm start and no thread option. Gap 0 as in solve_exact, one
+    thread: highspy's default uses about 3 cores, which breaks equal-time comparisons.
+    Returns (x, value, proven_optimal); no incumbent -> x = 0, proven = False.
+    """
+    import highspy  # optional dependency: anytime.py --warm, core_highspy.py
+
+    m, n = W.shape
+    h = highspy.Highs()
+    h.setOptionValue("output_flag", False)
+    h.setOptionValue("time_limit", max(float(time_limit), 1e-6))
+    h.setOptionValue("mip_rel_gap", 0.0)
+    h.setOptionValue("threads", 1)
+    h.setOptionValue("parallel", "off")
+    lp = highspy.HighsLp()
+    lp.num_col_, lp.num_row_ = n, m
+    lp.col_cost_ = -np.asarray(v, dtype=float)
+    lp.col_lower_, lp.col_upper_ = np.zeros(n), np.ones(n)
+    lp.row_lower_, lp.row_upper_ = np.full(m, -highspy.kHighsInf), np.asarray(c, dtype=float)
+    lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
+    lp.a_matrix_.start_ = np.arange(0, m * n + 1, m, dtype=np.int32)
+    lp.a_matrix_.index_ = np.tile(np.arange(m, dtype=np.int32), n)
+    lp.a_matrix_.value_ = np.asarray(W, dtype=float).T.ravel()
+    lp.integrality_ = [highspy.HighsVarType.kInteger] * n
+    h.passModel(lp)
+    if x0 is not None:
+        sol = highspy.HighsSolution()
+        sol.col_value = [float(t) for t in x0]
+        sol.value_valid = True
+        h.setSolution(sol)
+    h.run()
+    if h.getInfo().primal_solution_status != 2:  # 2 = feasible
+        return np.zeros(n, dtype=np.int8), 0, False
+    x = np.round(h.getSolution().col_value).astype(np.int8)
+    return x, int(v @ x), h.getModelStatus() == highspy.HighsModelStatus.kOptimal
+
+
 def solve_lp(W, v, c):
     """LP relaxation. Returns (x_lp, duals >= 0 per constraint)."""
     res = linprog(-v, A_ub=W, b_ub=c, bounds=(0, 1), method="highs")
@@ -81,13 +120,14 @@ def lp_dual_key(W, v, c):
 
 
 def subset_ilp(scores, W, v, c, top_m: int = 30, time_limit: float = 10.0,
-               core: bool = False):
+               core: bool = False, solver=solve_exact):
     """Exact ILP on a window of top_m items in score order, then greedy fill.
 
     core=False: window is the top_m items, the rest start at 0 (MKP analogue of
     dp_subset_decode in src/core/decode_utils.py).
     core=True: window is centred on the first item greedy rejects; items before
     it are fixed to 1 (a greedy prefix, so feasible). Classic MKP core problem.
+    solver: solve_exact (scipy) or solve_highs (highspy) for the window ILP.
     """
     order = np.argsort(-np.asarray(scores), kind="stable")
     start = 0
@@ -98,7 +138,7 @@ def subset_ilp(scores, W, v, c, top_m: int = 30, time_limit: float = 10.0,
     top = order[start:start + top_m]
     x = np.zeros(len(v), dtype=np.int8)
     x[order[:start]] = 1
-    x_top, _, _ = solve_exact(W[:, top], v[top], c - W @ x, time_limit=time_limit)
+    x_top, _, _ = solver(W[:, top], v[top], c - W @ x, time_limit=time_limit)
     x[top] = x_top
     load = W @ x
     for i in order[start + top_m:]:

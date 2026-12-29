@@ -50,6 +50,9 @@ mạnh nhất không?
 8. **Trên hai lớp khó hơn, lợi thế đó kéo dài tới vài giây.** Với core30, core-ILP hơn HiGHS cùng
    thời gian ở 10.100 (gap 0.066% so với 0.19%, khoảng 1.8 s) và 5.250 (0.012% so với 0.04%,
    khoảng 6.4 s). HiGHS chỉ chứng minh xong 10/30 và 3/30 instance trong 30 s (§2.10).
+9. **Lợi thế đó cần cả khoá LP-dual lẫn ILP nhỏ.** Core-ILP với điểm ngẫu nhiên kém tối ưu 6–17%.
+   Cửa sổ ngẫu nhiên lặp lại trong cùng thời gian còn gap gấp 5–9 lần cửa sổ LP (M = 30), và kém
+   HiGHS warm start. Bỏ giá đối ngẫu, chỉ giữ x_lp, làm gap tăng 6–22 lần (M = 30) (§2.11).
 
 Kết luận: trên MKP m = 5, n ≤ 100, GNN hai phía học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không vượt được khóa xếp hạng dựng thẳng từ chính thông
@@ -501,11 +504,99 @@ Lưu ý khi đọc số:
 - Gap tính tới giá trị tốt nhất đã thấy, nên có thể thấp hơn gap thật tới tối ưu. Chênh lệch giữa
   core và HiGHS không phụ thuộc đáng kể vào mốc này.
 
+### 2.11 Ablation: điểm ngẫu nhiên và cửa sổ ngẫu nhiên
+
+Câu hỏi: core-ILP thắng nhờ khoá LP, hay chỉ cần giải chính xác một bài toán con M item bất kỳ?
+`src/mkp/ablation.py` trả lời bằng hai phép thay, mỗi phép chỉ đổi một thứ:
+
+- **Thay điểm**, giữ nguyên thủ tục core-ILP: `xlp_rand` xếp theo x_lp và phá hoà ngẫu nhiên (bỏ giá
+  đối ngẫu); `scaled` và `senju_toyoda` là khoá cổ điển không cần LP; `random` là điểm đều ngẫu nhiên.
+- **Thay cửa sổ**, luôn xuất phát từ nghiệm greedy_lpdual, thả M item, giải chính xác, rồi lấp tham
+  lam: `win_lp` thả cửa sổ của lpdual; `win_rand` thả M item ngẫu nhiên; `lns_rand` lặp lại
+  `win_rand` và giữ cải thiện, trong đúng thời gian mà core lpdual đã dùng. Cần `lns_rand` vì cửa sổ
+  ngẫu nhiên thường giải nhanh hơn nhiều, nên cùng M không có nghĩa là cùng thời gian.
+
+Phương pháp ngẫu nhiên chạy 3 lần mỗi instance và lấy trung bình theo instance trước khi kiểm định.
+Gap trung bình (%):
+
+| | M | n50 | n100 | 5.100 | 10.100 | 5.250 |
+|---|---|---|---|---|---|---|
+| greedy lpdual, không ILP | | 1.678 | 0.873 | 0.968 | 1.292 | 0.391 |
+| **lpdual** | 10 | **0.769** | **0.450** | **0.425** | **0.709** | **0.258** |
+| xlp_rand | 10 | 1.150 | 0.706 | 0.746 | 0.777 | 0.358 |
+| scaled | 10 | 2.762 | 2.724 | 2.544 | 3.927 | 2.145 |
+| senju_toyoda | 10 | 2.884 | 2.465 | 2.501 | 3.778 | 2.343 |
+| random | 10 | 15.51 | 16.53 | 17.23 | 17.30 | 16.83 |
+| win_lp | 10 | 0.805 | 0.466 | 0.450 | 0.694 | 0.238 |
+| win_rand | 10 | 1.456 | 0.804 | 0.921 | 1.224 | 0.378 |
+| lns_rand | 10 | 1.250 | 0.739 | 0.835 | 1.106 | 0.357 |
+| **lpdual** | 20 | **0.098** | **0.075** | **0.076** | **0.246** | **0.073** |
+| xlp_rand | 20 | 0.540 | 0.460 | 0.483 | 0.525 | 0.296 |
+| scaled | 20 | 0.627 | 1.159 | 1.135 | 2.206 | 1.519 |
+| senju_toyoda | 20 | 0.610 | 1.035 | 0.933 | 2.001 | 1.483 |
+| random | 20 | 10.76 | 14.43 | 14.94 | 14.71 | 16.05 |
+| win_lp | 20 | 0.149 | 0.141 | 0.139 | 0.270 | 0.090 |
+| win_rand | 20 | 1.019 | 0.701 | 0.787 | 1.091 | 0.339 |
+| lns_rand | 20 | 0.786 | 0.597 | 0.621 | 0.892 | 0.296 |
+| **lpdual** | 30 | **0.015** | **0.015** | **0.020** | **0.066** | **0.011** |
+| xlp_rand | 30 | 0.277 | 0.323 | 0.356 | 0.369 | 0.242 |
+| scaled | 30 | 0.085 | 0.303 | 0.428 | 0.700 | 0.744 |
+| senju_toyoda | 30 | 0.087 | 0.258 | 0.405 | 0.703 | 0.794 |
+| random | 30 | 5.94 | 11.83 | 12.21 | 12.01 | 14.79 |
+| win_lp | 30 | 0.062 | 0.079 | 0.071 | 0.066 | 0.046 |
+| win_rand | 30 | 0.614 | 0.556 | 0.601 | 0.894 | 0.306 |
+| lns_rand | 30 | 0.450 | 0.388 | 0.368 | 0.617 | 0.228 |
+
+- **Lợi thế không đến từ ILP nhỏ một mình.** Với điểm ngẫu nhiên, core-ILP kém tối ưu 6–17%, tệ hơn
+  nhiều so với greedy lpdual không có ILP. ILP chỉ sửa được M item; phần còn lại vẫn bị cố định sai.
+- **Vị trí cửa sổ quan trọng.** Cùng nghiệm xuất phát và cùng M, `win_lp` hơn `win_rand` ở mọi ô.
+  Cho cửa sổ ngẫu nhiên lặp lại đủ thời gian vẫn không bù được: với M = 30, `lns_rand` giải trung
+  bình 5–398 cửa sổ mà gap còn gấp 5–9 lần `win_lp`.
+- **Riêng nghiệm LP chưa đủ, cần giá đối ngẫu.** `xlp_rand` và lpdual cho greedy gần bằng nhau
+  (chênh 0.003–0.067 điểm %), nhưng trong core-ILP với M = 30, `xlp_rand` có gap gấp 6–22 lần. Phá hoà
+  bằng giá đối ngẫu đưa các item gần ngưỡng (dual efficiency gần 1) vào cửa sổ. Một phần chênh lệch
+  này là do `xlp_rand` dừng sớm hơn, nhưng thời gian không giải thích hết: ở n50, n100 và 10.100,
+  lpdual với M = 20 không chậm hơn `xlp_rand` với M = 30 mà gap vẫn nhỏ hơn 1.5–4.3 lần.
+- **Khoá cổ điển không dùng LP bắt kịp khi cửa sổ phủ phần lớn bài toán.** Ở n50, M = 30 là 60% số
+  item, và `scaled` xuống 0.085%. Ở 5.250, nơi M = 30 chỉ là 12%, nó vẫn kém 0.74%.
+- **Thống kê:** lpdual hơn bốn khoá kia, và `win_lp` hơn hai bản cửa sổ ngẫu nhiên, ở 89/90 phép so sau
+  hiệu chỉnh Bonferroni (ngưỡng 5.6e-4). Ngoại lệ: `xlp_rand` ở 10.100, M = 10 (p = 0.07).
+- **So với HiGHS warm start ở cùng thời gian** (ba lớp OR-Library, M = 20 và 30, dùng dãy nghiệm đã lưu ở
+  §2.9–2.10): `lns_rand` kém HiGHS ở cả sáu ô, năm ô có p ≤ 9e-5, ô còn lại p = 0.03. Không khoá thay
+  thế nào hơn HiGHS có ý nghĩa sau hiệu chỉnh.
+
+**GNN không có LP features lại làm tốt trong core-ILP.** Điều này không có trong bảng §2, dù số liệu
+đã có trong `eval_v2_m20.json` và `eval_v2_m30.json`:
+
+| gap (%) | n50, M = 20 | n50, M = 30 | n100, M = 20 | n100, M = 30 |
+|---|---|---|---|---|
+| lpdual | 0.098 | 0.015 | 0.075 | 0.015 |
+| gnn (không LP features) | 0.114 | 0.007 | 0.142 | 0.028 |
+| scaled | 0.627 | 0.085 | 1.159 | 0.303 |
+
+- So với lpdual, GNN này thua rõ ở n100/M = 20 (p = 2e-6) và không khác có ý nghĩa ở ba ô còn lại
+  (p = 0.06–0.7). Nó hơn `scaled` ở cả bốn ô (p ≤ 2e-7).
+- Tương quan hạng của nó với dual efficiency là 0.95–0.97. Vậy nó **có** học được gần đúng khoá đối ngẫu
+  từ hệ số thô, đủ để đặt cửa sổ, dù chưa đủ cho greedy. Đây là bằng chứng thêm rằng mô hình
+  hội tụ về khoá LP. Về thực dụng nó không đem lại gì, vì giải LP chỉ mất 1–3 ms.
+- Phép so này được nghĩ ra sau khi thấy kết quả ablation, chỉ dùng một seed train.
+
+Lưu ý khi đọc số:
+- Một lượt đo trên một máy. Các cột OR-Library chỉ có 30 instance.
+- `win_lp` kém lpdual ở M = 30 dù cùng cửa sổ, vì nó giữ các item mà greedy đã nhặt sau cửa sổ, còn
+  core-ILP bỏ chúng ra rồi lấp lại. Do đó cửa sổ ngẫu nhiên phải so với `win_lp`, không phải lpdual.
+- `lns_rand` chỉ là LNS đơn giản nhất: chọn đều, M cố định. Chưa thử LNS có hướng dẫn (như RINS).
+- Thời gian của HiGHS lấy từ buổi đo khác trên cùng máy. Các khoá không dùng LP có lúc dừng
+  trước khi HiGHS có nghiệm đầu tiên (vài instance ở 5.100 và 5.250); script bỏ phép so ở các ô đó.
+- Gap tính tới giá trị tốt nhất đã thấy. Ở n50 và n100, đó là nhãn đã lưu, trừ 1 và 5 instance có
+  nghiệm cao hơn nhãn một chút (nhãn chỉ đúng tới gap 1e-4).
+
 ## 3. Diễn giải
 
 - **Mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, cùng
-  hiện tượng với 0/1 KP (ρ 0.78–0.97 với v/w). Mô hình không có LP features không
-  tự học được khóa này từ hệ số ràng buộc. Mô hình có LP features chỉ học lại cách
+  hiện tượng với 0/1 KP (ρ 0.78–0.97 với v/w). Mô hình không có LP features
+  học được khóa này gần đúng từ hệ số thô (ρ = 0.95–0.97): đủ để đặt cửa sổ core-ILP, nhưng ở
+  greedy vẫn thua mọi khóa LP (§2.11). Mô hình có LP features chỉ học lại cách
   dùng x_lp mà một khóa lexsort một dòng đã làm được.
 - **Lợi thế đo được rất nhỏ.** Ở greedy GNN không hơn. Trong core-ILP, lợi thế trung bình
   qua seed ≤ 0.11%. Nó lặp lại ở core10 (cả hai kích thước) và ở n50/core20, và nhỏ hơn nhiều so với
@@ -519,6 +610,9 @@ Lưu ý khi đọc số:
   hoặc số luồng giữa hai phía, đã cho kết luận khác ở n50. Phải cố định cả hai.
 - HiGHS qua scipy có đường anytime dạng bậc thang: dưới 20 ms nó chưa có nghiệm tốt (ở n100
   chỉ 0.971). Warm start bằng greedy lấp khoảng trống này (0.9932 ở n100 với 20 ms).
+
+- **Khoá quyết định cửa sổ, ILP khai thác nó.** Thiếu một trong hai thì mất lợi thế (§2.11). Vì vậy
+  "lợi ích đến từ tìm kiếm chính xác" chỉ đúng khi cửa sổ được đặt bằng khoá LP-dual.
 
 ### Giới hạn còn lại
 
@@ -549,7 +643,7 @@ Lưu ý khi đọc số:
 ```bash
 P=.venv/bin/python
 $P -m src.mkp.mkp                       # self-check
-$P -m pytest tests/test_mkp.py -q       # 94 test, CPU, < 15 s
+$P -m pytest tests/test_mkp.py -q       # 95 test, CPU, < 15 s
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
@@ -587,6 +681,13 @@ for c in 10.100 5.250; do
       --out results/MKP/time_to_opt_${c}_r1.json
 done
 $P -m src.mkp.time_to_opt --report results/MKP/time_to_opt_5.250_r*.json   # gap theo mốc chung
+```
+
+Ablation điểm và cửa sổ ngẫu nhiên (§2.11, khoảng 21 phút; cột HiGHS cần kết quả §2.9–2.10):
+
+```bash
+$P -m src.mkp.ablation --data 5.100 10.100 data/mkp/test_n50 data/mkp/test_n100 5.250 \
+    --windows 10 20 30 --draws 3 --out results/MKP/ablation.json
 ```
 
 Phương sai giữa seed và đường ratio–thời gian (§2.5–2.6):

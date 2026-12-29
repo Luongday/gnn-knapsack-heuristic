@@ -44,6 +44,9 @@ mạnh nhất không?
 6. **Trên OR-Library, mô hình học của Rezoug et al. (2022) không hơn greedy thuần trên chính
    đặc trưng của nó.** Greedy Senju–Toyoda có gap trung bình 3.39% trên 270 instance, mô hình
    học tốt nhất của họ 3.93%, `lpdual` 0.73% (§2.8).
+7. **Trên OR-Library 5.100, lợi thế của core-ILP chỉ chắc chắn ở khoảng 15–35 ms.** HiGHS một luồng
+   tìm ra nghiệm tối ưu sau 0.3 s (median) và chứng minh tối ưu sau 3.4–3.6 s. Với core30
+   (khoảng 1 s), core-ILP không còn hơn HiGHS có ý nghĩa thống kê (§2.9).
 
 Kết luận: trên MKP m = 5, n ≤ 100, GNN hai phía học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không vượt được khóa xếp hạng dựng thẳng từ chính thông
@@ -402,6 +405,52 @@ Lưu ý khi đọc số:
 - Không có điểm từng instance của Rezoug ngoài Table 5, nên không có kiểm định theo cặp với Table 2.
 - Phép thử |điểm − z| là khám phá sau khi thấy kết quả, với z đọc từ hình. Ta không chạy lại mô hình của họ.
 
+### 2.9 OR-Library 5.100: HiGHS cần bao lâu để tới tối ưu
+
+`src/mkp/time_to_opt.py` chạy highspy tới khi chứng minh xong tối ưu trên cả 30 instance 5.100 (một
+luồng, gap 0) và ghi lại thời điểm của mọi nghiệm tốt hơn. Hai lượt đo; mỗi ô là lượt 1 / lượt 2,
+đơn vị giây. "warm" khởi đầu từ greedy_lpdual và tính cả thời gian greedy.
+
+| | trung bình | median | lớn nhất |
+|---|---|---|---|
+| highspy, tìm ra tối ưu | 1.91 / 2.24 | 0.28 / 0.30 | 14.7 / 17.2 |
+| highspy, chứng minh xong | 4.33 / 4.88 | 3.42 / 3.61 | 20.4 / 23.9 |
+| warm, tìm ra tối ưu | 2.11 / 2.31 | 0.31 / 0.28 | 16.1 / 17.7 |
+| warm, chứng minh xong | 4.74 / 4.97 | 3.34 / 3.52 | 23.5 / 23.2 |
+
+Cả 30 instance đều được chứng minh, và giá trị tối ưu trùng `mkcbres.txt` ở cả 30. Độ chặt 0.75 dễ
+nhất (chứng minh 2.5–2.8 s, so với 5.2–6.1 s ở 0.25 và 0.50, highspy không warm start).
+
+So lpdual+coreM với nghiệm HiGHS đang giữ đúng lúc core chạy xong. Gap tính tới tối ưu (%):
+
+| M | giây | core | core đạt tối ưu | highspy | p | warm | p |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.016 / 0.016 | 0.425 | 1/30 | 3.136 / 3.136 | 3e-6 / 3e-6 | 0.693 / 0.704 | 0.001 / 0.001 |
+| 15 | 0.033 / 0.034 | 0.170 | 4/30 | 3.079 / 3.136 | 2e-9 / 2e-9 | 0.693 / 0.693 | 4e-6 / 4e-6 |
+| 20 | 0.115 / 0.120 | 0.076 | 11/30 | 0.587 / 0.313 | 0.003 / 0.07 | 0.234 / 0.191 | 0.005 / 0.04 |
+| 25 | 0.50 / 0.52 | 0.029 | 19/30 | 0.055 / 0.052 | 0.03 / 0.08 | 0.069 / 0.053 | 0.006 / 0.03 |
+| 30 | 1.06 / 1.23 | 0.020 | 21/30 | 0.036 / 0.036 | 0.18 / 0.18 | 0.038 / 0.038 | 0.06 / 0.06 |
+
+- **M = 10, 15:** core thắng rõ trong cả hai lượt, còn ý nghĩa sau hiệu chỉnh Bonferroni (× 10).
+  Ở mốc này HiGHS mới có vài nghiệm sơ bộ: bản không warm start chỉ xuống dưới gap 1% sau khoảng
+  0.065 s (median), còn bản warm mới cải thiện nghiệm greedy (0.97%) ở 18–19/30 instance.
+- **M = 20, 25:** core có gap trung bình nhỏ hơn, nhưng p không giữ được sau hiệu chỉnh ở cả hai lượt.
+- **M = 30:** gap của core vẫn nhỏ hơn nhưng không có ý nghĩa. Khi đó core mới tối ưu ở 21/30.
+- Tính trên từng instance, HiGHS đạt giá trị của core sau 2.3–4.1 lần thời gian của core với
+  M = 10, 15, khoảng 1–1.2 lần với M = 20, và 0.3–0.6 lần với M = 25, 30 (median). Vậy từ M = 25,
+  HiGHS thường tới trước hoặc cùng lúc (17–20/30 instance); core có gap trung bình nhỏ hơn nhờ
+  10–13 instance còn lại.
+- Warm start không rút ngắn thời gian tới tối ưu hay thời gian chứng minh.
+
+Lưu ý khi đọc số:
+- Chỉ có 30 instance, so với 200 mỗi tập ở §2.7. Hướng của chênh lệch giống §2.7 ở mọi M, nên không
+  có ý nghĩa thống kê ở M = 30 không phải là bằng chứng hai bên ngang nhau.
+- Hai lượt chạy liền nhau trên cùng máy, 4 tiến trình song song; lượt 2 chậm hơn 6–9% (median).
+  Dãy nghiệm giống hệt nhau, nên hai lượt chỉ đo nhiễu thời gian.
+- Ở M = 20, HiGHS tìm ra nghiệm tốt đầu tiên gần đúng lúc core chạy xong, nên kết quả nhạy với
+  thời gian (gap 0.587% hoặc 0.313%).
+- Ghi lại nghiệm qua callback không làm chậm HiGHS đo được (thử trên 8 instance).
+
 ## 3. Diễn giải
 
 - **Mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, cùng
@@ -424,7 +473,7 @@ Lưu ý khi đọc số:
 ### Giới hạn còn lại
 
 - GNN và core-ILP chỉ thử với m = 5, n ∈ {50, 100}, train trên n50. Trên OR-Library cb (n tới 500,
-  m tới 30) mới đo các khoá greedy (§2.8).
+  m tới 30) mới đo các khoá greedy (§2.8), và core-ILP trên lớp 5.100 (§2.9). GNN chưa chạy ở đó.
 - Bảng §2 và §2.3–2.6 dùng HiGHS qua scipy, số luồng mặc định, nên đánh giá thấp HiGHS.
   Phép so với HiGHS cần đọc ở §2.7.
 - Ba lượt đo ở §2.7 chạy trên cùng một máy, trong cùng một buổi; chưa thử máy khác. §2.6 chạy
@@ -449,7 +498,7 @@ Lưu ý khi đọc số:
 ```bash
 P=.venv/bin/python
 $P -m src.mkp.mkp                       # self-check
-$P -m pytest tests/test_mkp.py -q       # 93 test, CPU, < 15 s
+$P -m pytest tests/test_mkp.py -q       # 94 test, CPU, < 15 s
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
@@ -471,6 +520,12 @@ for f in mknapcb{1..9} mkcbres; do
   curl -sSfL -o data/orlib/$f.txt https://people.brunel.ac.uk/~mastjjb/jeb/orlib/files/$f.txt
 done
 $P -m src.mkp.orlib --out results/MKP/orlib_greedy.json
+```
+
+Thời gian HiGHS tới tối ưu trên 5.100 (§2.9, cần `highspy`, khoảng 100 giây mỗi lượt, chạy nối tiếp):
+
+```bash
+for r in 1 2; do $P -m src.mkp.time_to_opt --out results/MKP/time_to_opt_5.100_r$r.json; done
 ```
 
 Phương sai giữa seed và đường ratio–thời gian (§2.5–2.6):

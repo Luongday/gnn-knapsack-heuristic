@@ -9,6 +9,7 @@ Exact solving and LP relaxation use HiGHS through scipy.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import numpy as np
@@ -38,13 +39,15 @@ def solve_exact(W, v, c, time_limit: float = 60.0):
     return x, int(v @ x), res.status == 0
 
 
-def solve_highs(W, v, c, time_limit: float = 60.0, x0=None):
+def solve_highs(W, v, c, time_limit: float = 60.0, x0=None, trace: list | None = None):
     """solve_exact through highspy, which can start from a feasible solution x0.
 
     scipy's milp has no warm start and no thread option. Gap 0 as in solve_exact, one
     thread: highspy's default uses about 3 cores, which breaks equal-time comparisons.
+    trace: gets (seconds since the call, value) for every improving solution.
     Returns (x, value, proven_optimal); no incumbent -> x = 0, proven = False.
     """
+    t0 = time.perf_counter()
     import highspy  # optional dependency: anytime.py --warm, core_highspy.py
 
     m, n = W.shape
@@ -70,6 +73,9 @@ def solve_highs(W, v, c, time_limit: float = 60.0, x0=None):
         sol.col_value = [float(t) for t in x0]
         sol.value_valid = True
         h.setSolution(sol)
+    if trace is not None:
+        h.cbMipImprovingSolution += lambda e: trace.append(
+            (time.perf_counter() - t0, round(-e.data_out.objective_function_value)))
     h.run()
     if h.getInfo().primal_solution_status != 2:  # 2 = feasible
         return np.zeros(n, dtype=np.int8), 0, False

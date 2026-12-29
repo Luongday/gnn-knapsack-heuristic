@@ -381,3 +381,21 @@ def test_orlib_reader_and_senju_toyoda(tmp_path):
     s = np.array([1.0, 3.0, 2.0])
     assert greedy(s, W, c).tolist() == [1, 1, 0]
     assert orlib.greedy_prefix(s, W, c).tolist() == [0, 1, 0]
+
+
+def test_time_to_opt_trace(capsys):
+    pytest.importorskip("highspy")
+    from src.mkp import time_to_opt as tto
+    trace = [(0.1, 5), (0.3, 9)]
+    assert [tto.value_at(trace, t) for t in (0.05, 0.1, 0.2, 1.0)] == [0, 5, 5, 9]
+    assert tto.time_to(trace, 6) == 0.3 and tto.time_to(trace, 10) == float("inf")
+    insts = [inst(*case) for case in CASES[:3]]
+    rows = [tto.run_instance(i, windows=(4, 20), limit=30) for i in insts]
+    best = [brute_force(*i) for i in insts]
+    for r, b in zip(rows, best):
+        for name in ("cold", "warm"):
+            assert r[name]["proven"] and r[name]["value"] == b
+            assert tto.time_to(r[name]["trace"], b) <= r[name]["total"]
+        assert r["core20"][1] == b  # the window holds every item
+    tto.report(rows, best, (4, 20))
+    assert "proven cold/warm 3/3 of 3" in capsys.readouterr().out

@@ -133,6 +133,13 @@ def lp_dual_key(W, v, c):
     return key
 
 
+def core_start(order, W, c, top_m):
+    """Position in order where the top_m window centred on the first overflowing item starts."""
+    load = np.cumsum(W[:, order], axis=1)
+    split = int(np.argmax(~np.all(load <= c[:, None], axis=0)))
+    return max(0, min(split - top_m // 2, W.shape[1] - top_m))
+
+
 def subset_ilp(scores, W, v, c, top_m: int = 30, time_limit: float = 10.0,
                core: bool = False, solver=solve_exact):
     """Exact ILP on a window of top_m items in score order, then greedy fill.
@@ -144,11 +151,7 @@ def subset_ilp(scores, W, v, c, top_m: int = 30, time_limit: float = 10.0,
     solver: solve_exact (scipy) or solve_highs (highspy) for the window ILP.
     """
     order = np.argsort(-np.asarray(scores), kind="stable")
-    start = 0
-    if core:
-        load = np.cumsum(W[:, order], axis=1)
-        split = int(np.argmax(~np.all(load <= c[:, None], axis=0)))  # first prefix that overflows
-        start = max(0, min(split - top_m // 2, len(v) - top_m))
+    start = core_start(order, W, c, top_m) if core else 0
     top = order[start:start + top_m]
     x = np.zeros(len(v), dtype=np.int8)
     x[order[:start]] = 1

@@ -400,3 +400,28 @@ def test_time_to_opt_trace(capsys):
     assert tto.best_seen(rows, [0] * 3).tolist() == best
     tto.report(rows, best, (4, 20))
     assert "proven cold/warm 3/3 of 3" in capsys.readouterr().out
+
+
+def test_ablation_arms(capsys):
+    pytest.importorskip("highspy")
+    from src.mkp import ablation as ab
+    from src.mkp.mkp import core_start
+    rng = np.random.default_rng(0)
+    insts = [inst(*case) for case in CASES[:3]]
+    for W, v, c in insts:
+        n, g = len(v), greedy(lp_dual_key(W, v, c), W, c)
+        # random ties never reorder items with different x_lp
+        x_lp = np.round(solve_lp(W, v, c)[0], 9)
+        assert np.all(np.diff(x_lp[np.argsort(-ab.score("xlp_rand", W, v, c, rng))]) <= 0)
+        order = np.argsort(-lp_dual_key(W, v, c), kind="stable")
+        assert 0 <= core_start(order, W, c, 4) <= n - 4
+        for name in ab.WINDOWS:  # re-optimising around greedy never loses value
+            x, k = ab.window(name, W, v, c, 4, rng, 0.05)
+            assert np.all(W @ x <= c) and v @ x >= v @ g and k >= 1
+        # all items free: exact
+        assert v @ ab.free_items(g, np.arange(n), order, W, v, c) == brute_force(W, v, c)
+    rows = [ab.run_instance((i, x), sizes=(4,), draws=2) for i, x in enumerate(insts)]
+    assert all(len(r[f"{m}4"]) == (2 if m in ab.RANDOM else 1) for r in rows for m in ab.KEYS + ab.WINDOWS)
+    assert ab.col([{"a": [[1, 5, 1], [3, 7, 1]]}], "a", 1).tolist() == [6]
+    ab.report("tests", rows, [brute_force(*i) for i in insts])
+    assert "lns_rand4" in capsys.readouterr().out

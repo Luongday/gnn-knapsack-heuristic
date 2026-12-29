@@ -176,7 +176,7 @@ src/
 │   ├── core_highspy.py  # core-ILP so với highspy một luồng, cùng thời gian, có warm start
 │   ├── seeds.py      # tổng hợp so sánh theo cặp qua nhiều seed train
 │   ├── orlib.py      # khoá greedy trên OR-Library, so với Rezoug et al. (2022)
-│   └── time_to_opt.py  # thời gian HiGHS tới tối ưu trên OR-Library 5.100, so với core-ILP
+│   └── time_to_opt.py  # thời gian HiGHS tới tối ưu trên OR-Library, so với core-ILP
 ├── gnn/            # GNN có giám sát cho 0/1 KP (GIN + global context, đồ thị kNN/conflict)
 ├── rl/             # REINFORCE, DQN, S2V-DQN
 ├── solvers/        # DP, Greedy, GA, Branch & Bound

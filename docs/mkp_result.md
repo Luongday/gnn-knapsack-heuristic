@@ -47,6 +47,9 @@ mạnh nhất không?
 7. **Trên OR-Library 5.100, lợi thế của core-ILP chỉ chắc chắn ở khoảng 15–35 ms.** HiGHS một luồng
    tìm ra nghiệm tối ưu sau 0.3 s (median) và chứng minh tối ưu sau 3.4–3.6 s. Với core30
    (khoảng 1 s), core-ILP không còn hơn HiGHS có ý nghĩa thống kê (§2.9).
+8. **Trên hai lớp khó hơn, lợi thế đó kéo dài tới vài giây.** Với core30, core-ILP hơn HiGHS cùng
+   thời gian ở 10.100 (gap 0.066% so với 0.19%, khoảng 1.8 s) và 5.250 (0.012% so với 0.04%,
+   khoảng 6.4 s). HiGHS chỉ chứng minh xong 10/30 và 3/30 instance trong 30 s (§2.10).
 
 Kết luận: trên MKP m = 5, n ≤ 100, GNN hai phía học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không vượt được khóa xếp hạng dựng thẳng từ chính thông
@@ -451,6 +454,53 @@ Lưu ý khi đọc số:
   thời gian (gap 0.587% hoặc 0.313%).
 - Ghi lại nghiệm qua callback không làm chậm HiGHS đo được (thử trên 8 instance).
 
+### 2.10 OR-Library 10.100 và 5.250: lợi thế của core-ILP kéo dài tới đâu
+
+Cùng cách đo như §2.9, thêm M = 40. HiGHS bị giới hạn 30 s ở lượt 1 và 12 s ở lượt sau; bài toán
+con của core bị giới hạn 10 s. Phần lớn instance chưa được chứng minh tối ưu, nên gap tính tới **giá
+trị tốt nhất** thấy được ở mọi lượt hoặc trong `mkcbres.txt`. Giá trị này cao hơn `mkcbres.txt` ở
+1/30 instance 10.100 và 9/30 instance 5.250.
+
+Trong 30 s, HiGHS (không / có warm start) chứng minh xong 10 / 9 instance 10.100 và 1 / 3 instance
+5.250. Gap trung bình còn lại lúc 30 s là 0.049% / 0.063% và 0.028% / 0.023%.
+
+Core so với nghiệm HiGHS đang giữ đúng lúc core chạy xong. Mỗi ô là hai lượt đo; gap theo %:
+
+| Lớp | M | giây | core | highspy | p | warm | p |
+|---|---|---|---|---|---|---|---|
+| 10.100 | 10 | 0.019 / 0.023 | 0.709 | 9.79 / 3.38 | 2e-9 / 2e-9 | 0.926 / 0.926 | 0.004 / 0.004 |
+| 10.100 | 15 | 0.043 / 0.056 | 0.417 | 3.38 / 3.19 | 2e-9 / 2e-9 | 0.926 / 0.888 | 6e-6 / 6e-6 |
+| 10.100 | 20 | 0.13 / 0.19 | 0.246 | 1.60 / 1.00 | 3e-5 / 9e-4 | 0.547 / 0.412 | 7e-5 / 0.01 |
+| 10.100 | 25 | 0.57 / 0.71 | 0.117 | 0.372 / 0.355 | 5e-4 / 6e-4 | 0.257 / 0.239 | 2e-4 / 0.001 |
+| 10.100 | 30 | 1.69 / 1.91 | 0.066 | 0.201 / 0.186 | 5e-4 / 6e-4 | 0.189 / 0.190 | 3e-4 / 3e-4 |
+| 10.100 | 40 | 6.71 / 6.89 | 0.045 / 0.047 | 0.119 / 0.124 | 0.004 / 0.004 | 0.156 / 0.156 | 7e-4 / 0.001 |
+| 5.250 | 10 | 0.021 / 0.019 | 0.258 | 4.86 / 17.9 | 2e-9 / 2e-9 | 0.347 / 0.344 | 0.01 / 0.02 |
+| 5.250 | 15 | 0.048 / 0.046 | 0.138 | 1.43 / 1.45 | 2e-9 / 2e-9 | 0.333 / 0.333 | 8e-6 / 8e-6 |
+| 5.250 | 20 | 0.23 / 0.36 | 0.073 | 0.603 / 0.354 | 6e-5 / 5e-4 | 0.216 / 0.179 | 2e-5 / 1e-4 |
+| 5.250 | 25 | 1.71 / 1.82 | 0.028 | 0.078 / 0.068 | 7e-6 / 7e-6 | 0.082 / 0.077 | 1e-5 / 1e-5 |
+| 5.250 | 30 | 6.69 / 6.09 | 0.013 / 0.011 | 0.040 / 0.039 | 2e-4 / 2e-4 | 0.043 / 0.043 | 6e-5 / 5e-5 |
+| 5.250 | 40 | 9.95 / 9.81 | 0.035 / 0.032 | 0.029 / 0.028 | 0.22 / 0.24 | 0.027 / 0.026 | 0.37 / 0.25 |
+
+- **M = 15, 25, 30 thắng cả hai bản HiGHS, ở cả hai lớp và mọi lượt**, còn ý nghĩa sau hiệu chỉnh
+  Bonferroni (24 phép so, ngưỡng 0.0021). M = 20 cũng vậy, trừ một lượt 10.100 so với warm (p = 0.01).
+- **M = 10** thắng rõ highspy thường. So với warm, core vẫn hơn nhưng không qua hiệu chỉnh.
+- **M = 40:** ở 5.250, 28–29/30 bài toán con chạm giới hạn 10 s; core mất lợi thế và gap còn lớn hơn
+  M = 30. Ở 10.100, 11–12/30 chạm giới hạn; core vẫn hơn, nhưng so với highspy thường không qua
+  hiệu chỉnh.
+- HiGHS cần thêm nhiều thời gian để đuổi kịp core30. Ở 5.250, sau 30 s nó vẫn chưa đạt giá trị của
+  core30 ở 19–20/30 instance. Ở 10.100, median là 2.9 s (warm: 10.9 s), so với 1.7 s của core.
+- So với 5.100 (§2.9), bài toán đầy đủ khó lên nhiều, còn bài toán con vẫn chỉ có M item. Đây là
+  lý do hợp lý khiến lợi thế kéo dài hơn, nhưng ta chưa kiểm tra riêng.
+
+Lưu ý khi đọc số:
+- 10.100 có ba lượt. Lượt 2 bị nhiễu: thời gian của core30 dài hơn lượt 1 từ 0.5 đến 5.5 lần tuỳ
+  instance, không rõ nguyên nhân. Bảng dùng lượt 1 và lượt 3 (lượt 3 đo lại cùng cấu hình với lượt
+  2). Ở lượt 2, core cũng thắng cả hai bản HiGHS với M = 15–30 (p ≤ 8e-4).
+- 30 instance mỗi lớp, một máy. Các lượt dùng cùng instance nên chỉ đo nhiễu thời gian.
+- M = 50 chỉ chạy thử trên 2 instance mỗi lớp rồi bỏ, vì 3/4 lần chạm giới hạn 10 s.
+- Gap tính tới giá trị tốt nhất đã thấy, nên có thể thấp hơn gap thật tới tối ưu. Chênh lệch giữa
+  core và HiGHS không phụ thuộc đáng kể vào mốc này.
+
 ## 3. Diễn giải
 
 - **Mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, cùng
@@ -473,7 +523,8 @@ Lưu ý khi đọc số:
 ### Giới hạn còn lại
 
 - GNN và core-ILP chỉ thử với m = 5, n ∈ {50, 100}, train trên n50. Trên OR-Library cb (n tới 500,
-  m tới 30) mới đo các khoá greedy (§2.8), và core-ILP trên lớp 5.100 (§2.9). GNN chưa chạy ở đó.
+  m tới 30) mới đo các khoá greedy (§2.8), và core-ILP trên ba lớp 5.100, 10.100,
+  5.250 (§2.9–2.10). GNN chưa chạy ở đó.
 - Bảng §2 và §2.3–2.6 dùng HiGHS qua scipy, số luồng mặc định, nên đánh giá thấp HiGHS.
   Phép so với HiGHS cần đọc ở §2.7.
 - Ba lượt đo ở §2.7 chạy trên cùng một máy, trong cùng một buổi; chưa thử máy khác. §2.6 chạy
@@ -526,6 +577,16 @@ Thời gian HiGHS tới tối ưu trên 5.100 (§2.9, cần `highspy`, khoảng 
 
 ```bash
 for r in 1 2; do $P -m src.mkp.time_to_opt --out results/MKP/time_to_opt_5.100_r$r.json; done
+```
+
+Lớp khó hơn (§2.10, lượt 1 khoảng 8–10 phút mỗi lớp, lượt sau dùng `--limit 12`):
+
+```bash
+for c in 10.100 5.250; do
+  $P -m src.mkp.time_to_opt --cls $c --limit 30 --windows 10 15 20 25 30 40 \
+      --out results/MKP/time_to_opt_${c}_r1.json
+done
+$P -m src.mkp.time_to_opt --report results/MKP/time_to_opt_5.250_r*.json   # gap theo mốc chung
 ```
 
 Phương sai giữa seed và đường ratio–thời gian (§2.5–2.6):

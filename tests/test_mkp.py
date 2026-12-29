@@ -397,5 +397,6 @@ def test_time_to_opt_trace(capsys):
             assert r[name]["proven"] and r[name]["value"] == b
             assert tto.time_to(r[name]["trace"], b) <= r[name]["total"]
         assert r["core20"][1] == b  # the window holds every item
+    assert tto.best_seen(rows, [0] * 3).tolist() == best
     tto.report(rows, best, (4, 20))
     assert "proven cold/warm 3/3 of 3" in capsys.readouterr().out

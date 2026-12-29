@@ -41,6 +41,9 @@ mạnh nhất không?
    M ≥ 15). Ngoại lệ: n50/M = 10 so với highspy warm (p = 0.06). Khi được nhiều thời gian
    hơn core30, HiGHS vượt lên ở n50 (trung bình khoảng 0.4 s); ở n100 nó vẫn kém sau
    1.7 s (§2.7).
+6. **Trên OR-Library, mô hình học của Rezoug et al. (2022) không hơn greedy thuần trên chính
+   đặc trưng của nó.** Greedy Senju–Toyoda có gap trung bình 3.39% trên 270 instance, mô hình
+   học tốt nhất của họ 3.93%, `lpdual` 0.73% (§2.8).
 
 Kết luận: trên MKP m = 5, n ≤ 100, GNN hai phía học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không vượt được khóa xếp hạng dựng thẳng từ chính thông
@@ -350,6 +353,55 @@ Lưu ý khi đọc số:
 - Mặc định highspy chạy nhiều luồng (đo được khoảng 3.2 lõi). Một lượt đo trước trong ngày
   (`anytime_warm_n*.json`) mắc lỗi này và giải core bằng scipy, nên không dùng ở đây.
 
+### 2.8 OR-Library: greedy thuần so với mô hình học của Rezoug et al. (2022)
+
+Rezoug et al. ("Application of supervised machine learning methods on the multidimensional
+knapsack problem", Neural Processing Letters 54:871–890) huấn luyện năm mô hình hồi quy trên một
+đặc trưng duy nhất, điểm Senju–Toyoda, rồi greedy theo dự đoán. Bài không báo gap của greedy trên
+chính điểm đó. Ở đây ta đo nó trên cả 270 instance Chu–Beasley. Số của Rezoug lấy từ Table 2 của
+bản thảo tác giả; chưa đối chiếu bản in.
+
+Gap trung bình (%), mỗi lớp 30 instance, lớp ghi theo m.n:
+
+| Phương pháp | 5.100 | 5.250 | 5.500 | 10.100 | 10.250 | 10.500 | 30.100 | 30.250 | 30.500 | Tất cả |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rezoug GPR (tốt nhất) | 4.34 | 3.14 | 2.54 | 5.01 | 3.98 | 2.82 | 5.37 | 4.45 | 3.71 | 3.93 |
+| Rezoug BAR | 4.26 | 3.20 | 2.58 | 5.03 | 3.96 | 3.05 | 5.33 | 4.38 | 3.76 | 3.95 |
+| greedy scaled | 3.56 | 2.46 | 1.99 | 4.46 | 3.38 | 2.24 | 5.36 | 3.90 | 2.96 | 3.37 |
+| greedy Senju–Toyoda | 3.81 | 2.59 | 1.88 | 4.61 | 3.45 | 2.32 | 5.00 | 3.79 | 3.06 | 3.39 |
+| greedy dual | 0.91 | 0.45 | 0.21 | 1.57 | 0.76 | 0.38 | 2.96 | 1.41 | 0.78 | 1.05 |
+| **greedy lpdual** | 0.97 | 0.39 | 0.22 | 1.29 | 0.53 | 0.26 | 1.70 | 0.80 | 0.40 | **0.73** |
+
+- Greedy Senju–Toyoda tốt hơn cả năm mô hình học ở cả 9 lớp.
+- `lpdual` tốt hơn Senju–Toyoda 2.66 điểm phần trăm, thắng 264 và thua 4 trên 270 instance
+  (Wilcoxon p = 1e-45).
+
+**Mô hình lệch khỏi greedy ở đâu.** Table 5 của bài cho gap của GPR trên 27 instance n = 500.
+Tính lại gap của greedy Senju–Toyoda với cùng cột tối ưu của họ:
+
+- Độ chặt 0.25 và 0.50 (18 instance): 15 instance trùng tới 0.1%, 1 instance lệch 0.1, hai instance
+  còn lại lệch 0.3 và 0.6. Hai instance này nghiêng về GPR. Mô hình gần như chỉ lặp lại greedy.
+- Độ chặt 0.75 (9 instance): GPR kém hơn ở cả 9, từ 0.9 đến 2.8 điểm.
+
+Một cách giải thích là hình dạng dự đoán. Trong Fig. 4 của bài, dự đoán của BAR có hình chữ V theo
+điểm chuẩn hoá, với đáy gần 0.8, nên item có điểm rất thấp được xếp lên trước item có điểm gần 0.8.
+Thay khoá bằng |điểm − z| cho kết quả sau:
+
+| z | 0.78 | 0.80 | 0.82 | 0.84 | BAR (Table 2) |
+|---|---|---|---|---|---|
+| Gap tất cả (%) | 3.64 | 3.84 | 4.05 | 4.51 | 3.95 |
+
+Với z = 0.80–0.82, gap ở độ chặt 0.25 và 0.50 gần như không đổi so với greedy thuần, còn ở 0.75
+tăng từ 1.59% lên 2.94–3.61%. Điều này khớp với mẫu lệch của GPR ở trên.
+
+Lưu ý khi đọc số:
+- Bài không cho công thức gap. Gap của ta tính theo giá trị tốt nhất trong `mkcbres.txt`. Các giá
+  trị này thấp hơn cột tối ưu trong Table 5 của bài không quá 0.17%, nên không đổi thứ tự.
+- Bước dựng nghiệm trong bài có thể hiểu theo hai cách. Ta dùng cách bỏ qua item không vừa rồi đi
+  tiếp. Nếu dừng ở item đầu tiên không vừa, greedy Senju–Toyoda có gap 5.61%. Table 5 khớp cách thứ nhất.
+- Không có điểm từng instance của Rezoug ngoài Table 5, nên không có kiểm định theo cặp với Table 2.
+- Phép thử |điểm − z| là khám phá sau khi thấy kết quả, với z đọc từ hình. Ta không chạy lại mô hình của họ.
+
 ## 3. Diễn giải
 
 - **Mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, cùng
@@ -371,7 +423,8 @@ Lưu ý khi đọc số:
 
 ### Giới hạn còn lại
 
-- Chỉ m = 5, n ∈ {50, 100}, train trên n50; chưa thử OR-Library cb (n tới 500, m tới 30).
+- GNN và core-ILP chỉ thử với m = 5, n ∈ {50, 100}, train trên n50. Trên OR-Library cb (n tới 500,
+  m tới 30) mới đo các khoá greedy (§2.8).
 - Bảng §2 và §2.3–2.6 dùng HiGHS qua scipy, số luồng mặc định, nên đánh giá thấp HiGHS.
   Phép so với HiGHS cần đọc ở §2.7.
 - Ba lượt đo ở §2.7 chạy trên cùng một máy, trong cùng một buổi; chưa thử máy khác. §2.6 chạy
@@ -396,7 +449,7 @@ Lưu ý khi đọc số:
 ```bash
 P=.venv/bin/python
 $P -m src.mkp.mkp                       # self-check
-$P -m pytest tests/test_mkp.py -q       # 92 test, CPU, < 15 s
+$P -m pytest tests/test_mkp.py -q       # 93 test, CPU, < 15 s
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
@@ -408,6 +461,16 @@ for M in 20 30; do
       --models gnn=results/MKP/gnn.pt gnn_lp=results/MKP/gnn_lp.pt \
       --budget_ms 5 10 20 50 200 --top_m $M --out results/MKP/eval_v2_m$M.json
 done
+```
+
+Các khoá greedy trên OR-Library (§2.8, khoảng 5 giây):
+
+```bash
+mkdir -p data/orlib
+for f in mknapcb{1..9} mkcbres; do
+  curl -sSfL -o data/orlib/$f.txt https://people.brunel.ac.uk/~mastjjb/jeb/orlib/files/$f.txt
+done
+$P -m src.mkp.orlib --out results/MKP/orlib_greedy.json
 ```
 
 Phương sai giữa seed và đường ratio–thời gian (§2.5–2.6):

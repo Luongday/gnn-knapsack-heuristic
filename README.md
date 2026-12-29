@@ -97,7 +97,7 @@ Toàn bộ pipeline MKP nằm trong `src/mkp/` và chạy xong trong khoảng 30
 ```bash
 P=python
 $P -m src.mkp.mkp                                            # self-check
-$P -m pytest tests/test_mkp.py -q                            # 92 test, CPU
+$P -m pytest tests/test_mkp.py -q                            # 93 test, CPU
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
@@ -174,7 +174,8 @@ src/
 │   ├── evaluate.py   # baseline, HiGHS theo ngân sách thời gian, so sánh theo cặp
 │   ├── anytime.py    # đường ratio–thời gian, core-ILP so với HiGHS cùng thời gian
 │   ├── core_highspy.py  # core-ILP so với highspy một luồng, cùng thời gian, có warm start
-│   └── seeds.py      # tổng hợp so sánh theo cặp qua nhiều seed train
+│   ├── seeds.py      # tổng hợp so sánh theo cặp qua nhiều seed train
+│   └── orlib.py      # khoá greedy trên OR-Library, so với Rezoug et al. (2022)
 ├── gnn/            # GNN có giám sát cho 0/1 KP (GIN + global context, đồ thị kNN/conflict)
 ├── rl/             # REINFORCE, DQN, S2V-DQN
 ├── solvers/        # DP, Greedy, GA, Branch & Bound

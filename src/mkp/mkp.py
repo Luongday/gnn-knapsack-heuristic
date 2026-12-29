@@ -99,6 +99,14 @@ def scaled_efficiency(W, v, c):
     return v / (W / c[:, None]).sum(axis=0)
 
 
+def senju_toyoda(W, v, c):
+    """v_j / sum_i w_ij * (sum_l w_il - c_i): weights scaled by constraint overflow (1968).
+
+    The only input feature of Rezoug et al. (2022), up to a per-instance constant.
+    """
+    return v / (np.maximum(W.sum(axis=1) - c, 0) @ W + 1e-9)
+
+
 def dual_efficiency(W, v, c):
     """v_i / sum_j u_j w_ij with u = LP duals (Pirkul 1987 surrogate key)."""
     _, u = solve_lp(W, v, c)

@@ -11,10 +11,10 @@ import numpy as np
 import pytest
 import torch
 
-from src.mkp import anytime, evaluate, generate, gnn
+from src.mkp import anytime, evaluate, generate, gnn, orlib
 from src.mkp.mkp import (dual_efficiency, generate_instance, greedy, load_instance,
-                         lp_dual_key, save_instance, scaled_efficiency, solve_exact, solve_lp,
-                         subset_ilp)
+                         lp_dual_key, save_instance, scaled_efficiency, senju_toyoda, solve_exact,
+                         solve_lp, subset_ilp)
 
 # (n, m, tightness, seed): small enough to brute force 2^n
 CASES = [(10, 2, 0.25, 1), (12, 3, 0.5, 2), (14, 5, 0.75, 3), (12, 4, 0.1, 4)]
@@ -363,3 +363,21 @@ def test_core_highspy_rows(tmp_path):
     assert set(s) == {"greedy_lpdual", "lpdual+core12", "g+core12", "highs@5000ms", "highs_warm@5000ms"}
     anytime.plot_dirs([("t", s)], tmp_path / "a.png")
     assert (tmp_path / "a.png").stat().st_size > 0
+
+
+def test_orlib_reader_and_senju_toyoda(tmp_path):
+    f = tmp_path / "cb.txt"
+    # two instances with different shapes; values wrap over lines as in OR-Library
+    f.write_text("2\n 3 2 0\n 10 20\n 30\n 1 2 3\n 4 5 6\n 3 10\n 2 1 0\n 7 8 5 6 9\n")
+    (W, v, c), (W2, v2, c2) = orlib.read_orlib(f)
+    assert W.tolist() == [[1, 2, 3], [4, 5, 6]] and v.tolist() == [10, 20, 30] and c.tolist() == [3, 10]
+    assert W2.tolist() == [[5, 6]] and v2.tolist() == [7, 8] and c2.tolist() == [9]
+    # overflow per constraint: 6-3=3, 15-10=5 -> denominators 23, 31, 39
+    np.testing.assert_allclose(senju_toyoda(W, v, c), [10 / 23, 20 / 31, 30 / 39])
+    # order 2, 1, 0: item 2 fills constraint 0, so both greedy variants keep only item 2
+    s = senju_toyoda(W, v, c)
+    assert greedy(s, W, c).tolist() == orlib.greedy_prefix(s, W, c).tolist() == [0, 0, 1]
+    # an item that does not fit ends the prefix greedy but not the normal greedy
+    s = np.array([1.0, 3.0, 2.0])
+    assert greedy(s, W, c).tolist() == [1, 1, 0]
+    assert orlib.greedy_prefix(s, W, c).tolist() == [0, 1, 0]

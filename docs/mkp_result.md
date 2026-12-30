@@ -1,5 +1,7 @@
 # MKP: GNN hai phía trên multi-dimensional knapsack
 
+*Phụ lục B của [báo cáo chính](bao_cao.md).*
+
 *Ngày: 2026-12-07, hiệu chỉnh 2026-12-21, bổ sung 5 seed, đường ratio–thời gian và HiGHS qua highspy 2026-12-22, GNN trên OR-Library 2026-12-30, kiểm toán số liệu 2026-12-31 · Phần cứng: RTX 5060 Laptop 8 GB, WSL2 16 CPU logic (đo 2026-12-22)*
 
 Tiếp nối `docs/negative_result.md` §8, hướng 1. Trên 0/1 knapsack một ràng buộc,
@@ -928,7 +930,7 @@ có thể khác chút ít so với dữ liệu gốc (gap 1e-4). Kiểm tra nhã
 $P -m src.mkp.check_labels data/mkp/test_n50 data/mkp/test_n100 data/mkp/test_n50_m10 data/mkp/test_n50_m30
 ```
 
-Đối chiếu mọi ô trong các bảng §2–2.12 với kết quả đã lưu (khoảng 10 giây, chỉ đọc):
+Đối chiếu các ô trong bảng §2–2.12 với kết quả đã lưu, trừ số trích từ Rezoug và dòng exact (khoảng 10 giây, chỉ đọc):
 
 ```bash
 $P -m src.mkp.check_tables

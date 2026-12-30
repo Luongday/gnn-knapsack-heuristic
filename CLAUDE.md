@@ -4,6 +4,7 @@ Research project: can GNN / RL heuristics beat classical solvers on knapsack pro
 Two finished studies, both null results (learned models collapse to the classical greedy key;
 the gains come from exact search on a subset, not from learning):
 
+- Main report in paper form, both problems: `docs/bao_cao.md`. The two reports below are its appendices.
 - 0/1 knapsack: `docs/negative_result.md`, code in `src/gnn`, `src/rl`, `src/solvers`, `src/core`.
 - Multi-dimensional knapsack (MKP, current direction): `docs/mkp_result.md`, code in `src/mkp/`.
 
@@ -24,7 +25,7 @@ Reports and README are written in Vietnamese. Code, comments, commits and PRs ar
 
 ```bash
 P=.venv/bin/python
-$P -m pytest tests/ -q                     # MKP tests, CPU, < 15 s
+$P -m pytest tests/ -q                     # MKP and report-table tests, CPU, < 15 s
 $P -m pytest src/scripts/test_solvers.py -q  # 0/1 KP solver tests
 $P -m src.mkp.mkp                          # MKP self-check
 # MKP pipeline (data in gitignored data/mkp, models and eval JSON in gitignored results/MKP):
@@ -46,6 +47,8 @@ A full MKP evaluation takes about 20 minutes (M=20) to 40 minutes (M=30). Run it
 - Never pick hyperparameters (window size, budgets, checkpoints) on the test sets. Use `val`,
   or report every setting tried.
 - Time every method under the same conditions: CPU, single thread, model and LP time included.
+- Tables in `docs/bao_cao.md` are verbatim subsets of appendix tables, each with a `<!-- source: ... -->` comment.
+  Change the appendix first, then the main report, then run `python -m src.mkp.check_tables`.
 - Exact solves use `mip_rel_gap=0`. Note when a result is within solver tolerance.
 
 ## Git

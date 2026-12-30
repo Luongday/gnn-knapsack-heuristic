@@ -34,8 +34,9 @@ OR-Library, không GNN nào hơn khóa LP có ý nghĩa sau Bonferroni; GNN khô
 
 Báo cáo đầy đủ:
 
-- [`docs/negative_result.md`](docs/negative_result.md): 0/1 knapsack, kết quả âm.
-- [`docs/mkp_result.md`](docs/mkp_result.md): MKP, kết quả null (bản đầu ghi "dương yếu", đã hiệu chỉnh).
+- **[`docs/bao_cao.md`](docs/bao_cao.md): báo cáo chính theo cấu trúc bài báo, cả hai bài toán. Đọc file này trước.**
+- [`docs/negative_result.md`](docs/negative_result.md): Phụ lục A, 0/1 knapsack, kết quả âm.
+- [`docs/mkp_result.md`](docs/mkp_result.md): Phụ lục B, MKP, kết quả null (bản đầu ghi "dương yếu", đã hiệu chỉnh).
 
 <details>
 <summary>Bảng chi tiết 0/1 knapsack (cross_scale, train trên n 10–50)</summary>
@@ -87,6 +88,8 @@ pip install -r requirements.txt
 pytest -q src/scripts/test_solvers.py              # kiểm tra cài đặt
 ```
 
+- **Đúng phiên bản đã dùng trong báo cáo** (Python 3.14; thay `cu130` bằng `cpu` nếu không có GPU):
+  `pip install -r requirements.txt -c requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu130`.
 - **GPU NVIDIA:** `pip install -r requirements.txt` có thể cài bản torch chỉ chạy CPU.
   Cài bản CUDA trước, ví dụ:
   `pip install torch --index-url https://download.pytorch.org/whl/cu130`.
@@ -199,13 +202,13 @@ src/
 │   ├── ablation.py     # core-ILP với điểm ngẫu nhiên, cửa sổ ngẫu nhiên
 │   ├── gnn_orlib.py    # GNN có và không có LP features trên OR-Library, 5 seed
 │   ├── check_labels.py # giải lại nhãn đã lưu với gap 0
-│   └── check_tables.py # đối chiếu mọi ô bảng trong docs/mkp_result.md với kết quả đã lưu
+│   └── check_tables.py # đối chiếu bảng trong docs/ với kết quả đã lưu
 ├── gnn/            # GNN có giám sát cho 0/1 KP (GIN + global context, đồ thị kNN/conflict)
 ├── rl/             # REINFORCE, DQN, S2V-DQN
 ├── solvers/        # DP, Greedy, GA, Branch & Bound
 ├── core/           # decode (greedy / DP-subset / beam), loader, config
 └── scripts/        # sinh dữ liệu, đánh giá, phân tích, vẽ biểu đồ, test
-tests/              # test MKP (pytest, CPU)
+tests/              # test MKP và bảng của báo cáo chính (pytest, CPU)
 configs/            # YAML cho từng phương pháp
 docs/               # báo cáo kết quả
 app.py              # Streamlit dashboard

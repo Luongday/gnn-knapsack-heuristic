@@ -15,15 +15,19 @@ from pathlib import Path
 
 import numpy as np
 
-from src.mkp.mkp import generate_instance, save_instance, solve_exact
+from src.mkp.mkp import (generate_instance, greedy, lp_dual_key, save_instance, solve_exact,
+                         solve_highs)
 
 
 def _make(job):
-    idx, out_dir, n, m, tightness, seed, time_limit = job
+    idx, out_dir, n, m, tightness, seed, time_limit, highspy = job
     rng = np.random.default_rng([seed, idx])
     W, v, c = generate_instance(n, m, tightness[idx % len(tightness)], rng)
     t0 = time.perf_counter()
-    x, opt, proven = solve_exact(W, v, c, time_limit=time_limit)
+    if highspy:
+        x, opt, proven = solve_highs(W, v, c, time_limit, x0=greedy(lp_dual_key(W, v, c), W, c))
+    else:
+        x, opt, proven = solve_exact(W, v, c, time_limit=time_limit)
     save_instance(Path(out_dir) / f"instance_{idx:04d}.npz", W, v, c, x, opt, proven)
     return proven, time.perf_counter() - t0
 
@@ -39,10 +43,13 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--time_limit", type=float, default=120.0)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--highspy", action="store_true",
+                    help="warm-started single-thread highspy, faster than scipy; same optimum")
     args = ap.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    jobs = [(i, str(args.out_dir), args.n, args.m, args.tightness, args.seed, args.time_limit)
+    jobs = [(i, str(args.out_dir), args.n, args.m, args.tightness, args.seed, args.time_limit,
+             args.highspy)
             for i in range(args.count)]
     t0 = time.perf_counter()
     proven, times = [], []
@@ -54,7 +61,8 @@ def main() -> None:
                 print(f"[{k}/{args.count}] {time.perf_counter() - t0:.0f}s", flush=True)
 
     meta = {**{k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
-            "generator": "Chu-Beasley", "solver": "HiGHS (scipy.optimize.milp)",
+            "generator": "Chu-Beasley",
+            "solver": "HiGHS (highspy)" if args.highspy else "HiGHS (scipy.optimize.milp)",
             "unproven": int(len(proven) - sum(proven)),
             "solve_time_median_s": float(np.median(times)),
             "solve_time_max_s": float(np.max(times))}

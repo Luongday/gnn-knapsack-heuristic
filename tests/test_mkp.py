@@ -54,7 +54,7 @@ def test_generate_deterministic_per_seed():
 
 
 def test_generate_make_deterministic_and_roundtrip(tmp_path):
-    job = lambda d, idx: (idx, str(d), 12, 3, [0.25, 0.5, 0.75], 0, 30.0)
+    job = lambda d, idx: (idx, str(d), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, False)
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     for idx in range(3):
@@ -69,6 +69,13 @@ def test_generate_make_deterministic_and_roundtrip(tmp_path):
     # different idx -> different instance
     W0 = load_instance(tmp_path / "a" / "instance_0000.npz")[0]
     assert not np.array_equal(W0, W1)
+
+
+def test_generate_highspy_same_optimum(tmp_path):
+    pytest.importorskip("highspy")
+    proven, _ = generate._make((1, str(tmp_path), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, True))
+    W, v, c, x, opt = load_instance(tmp_path / "instance_0001.npz")
+    assert proven and feasible(W, x, c) and v @ x == opt == brute_force(W, v, c)
 
 
 def test_save_load_roundtrip(tmp_path):
@@ -212,7 +219,7 @@ def test_featurize_and_forward_shapes(lp_feats):
 def _write_dir(d, count, n=12, m=3, seed=0):
     d.mkdir(parents=True)
     for idx in range(count):
-        generate._make((idx, str(d), n, m, [0.25, 0.5, 0.75], seed, 30.0))
+        generate._make((idx, str(d), n, m, [0.25, 0.5, 0.75], seed, 30.0, False))
     (d / "meta.json").write_text(json.dumps({"solve_time_median_s": 0.01, "unproven": 0}))
 
 
@@ -425,3 +432,26 @@ def test_ablation_arms(capsys):
     assert ab.col([{"a": [[1, 5, 1], [3, 7, 1]]}], "a", 1).tolist() == [6]
     ab.report("tests", rows, [brute_force(*i) for i in insts])
     assert "lns_rand4" in capsys.readouterr().out
+
+
+def test_gnn_orlib(capsys, monkeypatch):
+    pytest.importorskip("highspy")
+    from src.mkp import gnn_orlib as go
+    models = {f"{g}_s{k}": (gnn.MKPGNN(d, d, 8, 1).eval(), d == 2)
+              for g, d in (("gnn", 1), ("gnn_lp", 2)) for k in (0, 1)}
+    monkeypatch.setattr(go, "MODELS", models)
+    insts = [inst(*case) for case in CASES[:3]]
+    rows = [go.run_instance(i, sizes=(4, 20)) for i in insts]
+    best = [brute_force(*i) for i in insts]
+    for r, b, (W, v, c) in zip(rows, best, insts):
+        assert list(r) == ["lpdual", "scaled", *models]
+        assert r["lpdual"]["greedy"][1] == v @ greedy(lp_dual_key(W, v, c), W, c)
+        assert r["lpdual"]["overlap4"] == 1 and all(0 <= s["overlap4"] <= 1 for s in r.values())
+        assert all(s["4"][1] <= b for s in r.values())
+        if len(v) <= 20:  # the window holds every item, so any scores give the optimum
+            assert all(s["20"][1] == b for s in r.values())
+    go.report("tests", rows, best)
+    out = capsys.readouterr().out
+    assert "of 2 |" in out and "gnn_lp better/worse than gnn" in out
+    # one shared reference: raised by a better value, never lowered; rho and overlap are ignored
+    assert go.seen([{"a": {"rho": 99.0, "greedy": [0, 5], "4": [0, 7], "overlap4": 99}}] * 2, [6, 9]) == [7, 9]

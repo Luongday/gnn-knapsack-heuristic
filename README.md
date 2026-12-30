@@ -21,13 +21,14 @@ gian chạy.
 | Phần cải thiện thật đến từ | DP trên top-m item | core-ILP quanh điểm cắt greedy |
 
 **Kết luận.** Ở cả hai bài toán, mô hình học được hội tụ về khóa xếp hạng của
-greedy: v/w ở 0/1 KP, khóa LP (x_lp, dual efficiency) ở MKP. Phần cải thiện chất
+greedy: v/w ở 0/1 KP, khóa LP (x_lp, dual efficiency) ở MKP khi mô hình được cho nghiệm LP. Phần cải thiện chất
 lượng đến từ bước tìm kiếm chính xác trên tập con, không đến từ GNN. Trên MKP,
 core-ILP cổ điển (không cần học) đạt 0.9990–0.9993 trong khoảng 145–195 ms, vượt
 HiGHS mặc định dừng ở 200 ms (p < 1e-3). Ở cùng thời gian (12 ms tới 0.9 s, highspy một
 luồng ở cả hai phía, 3 lượt đo), nó thắng HiGHS có warm start, trừ cửa sổ 10 item ở n50
 (chênh lệch không có ý nghĩa, p = 0.06). Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed nhưng nhỏ: 0.02% (cửa sổ
-20, chỉ n50) và 0.04–0.11% (cửa sổ 10).
+20, chỉ n50) và 0.04–0.11% (cửa sổ 10) trên dữ liệu tự sinh với m = 5, tối đa 0.13% với m = 10 và 30. Trên 9 lớp
+OR-Library, không GNN nào hơn khóa LP có ý nghĩa sau Bonferroni; GNN không có LP features kém rõ ở hầu hết các lớp.
 
 Báo cáo đầy đủ:
 
@@ -97,7 +98,7 @@ Toàn bộ pipeline MKP nằm trong `src/mkp/` và chạy xong trong khoảng 30
 ```bash
 P=python
 $P -m src.mkp.mkp                                            # self-check
-$P -m pytest tests/test_mkp.py -q                            # 95 test, CPU
+$P -m pytest tests/test_mkp.py -q                            # 97 test, CPU
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
@@ -177,7 +178,8 @@ src/
 │   ├── seeds.py      # tổng hợp so sánh theo cặp qua nhiều seed train
 │   ├── orlib.py      # khoá greedy trên OR-Library, so với Rezoug et al. (2022)
 │   ├── time_to_opt.py  # thời gian HiGHS tới tối ưu trên OR-Library, so với core-ILP
-│   └── ablation.py     # core-ILP với điểm ngẫu nhiên, cửa sổ ngẫu nhiên
+│   ├── ablation.py     # core-ILP với điểm ngẫu nhiên, cửa sổ ngẫu nhiên
+│   └── gnn_orlib.py    # GNN có và không có LP features trên OR-Library, 5 seed
 ├── gnn/            # GNN có giám sát cho 0/1 KP (GIN + global context, đồ thị kNN/conflict)
 ├── rl/             # REINFORCE, DQN, S2V-DQN
 ├── solvers/        # DP, Greedy, GA, Branch & Bound

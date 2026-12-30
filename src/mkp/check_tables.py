@@ -1,0 +1,352 @@
+"""Recompute every number in the tables of docs/mkp_result.md (sections 2 to 2.12) from saved results.
+
+Each cell must equal the recomputed value rounded to the precision printed in the cell. Prints the
+mismatches and exits with status 1 if there are any. Reads only, takes under a minute:
+
+    .venv/bin/python -m src.mkp.check_tables
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy.stats import wilcoxon
+
+from src.mkp.ablation import load
+from src.mkp.orlib import read_results
+
+R = 'results/MKP/'
+DOC = Path('docs/mkp_result.md').read_text()
+n = [0, 0]  # cells checked, mismatches
+
+
+def J(name):
+    return json.loads(Path(R + name).read_text())
+
+
+def section(heading):
+    return re.split(r'\n#{2,3} ', DOC.split('\n' + heading, 1)[1], maxsplit=1)[0]
+
+
+def tables(text):
+    """Markdown tables in `text` as lists of rows of plain cells, without the separator rows."""
+    out, cur = [], []
+    for line in text.splitlines() + ['']:
+        if line.strip().startswith('|'):
+            cur.append([c.strip().replace('*', '') for c in line.strip().strip('|').split('|')])
+        elif cur:
+            out.append([r for r in cur if not set(''.join(r)) <= set('-: ')])
+            cur = []
+    return out
+
+
+def chk(where, cell, value):
+    """Compare a printed cell with the recomputed value at the printed precision."""
+    n[0] += 1
+    s = cell.replace('−', '-').replace('+', '').replace('%', '').split(' ')[0]
+    if 'e' in s:
+        ok = abs(value - float(s)) <= 0.5 * 10.0 ** int(s.split('e')[1]) * 1.02
+    else:
+        digits = len(s.split('.')[1]) if '.' in s else 0
+        ok = abs(value - float(s)) <= 0.5 * 10 ** -digits * 1.0001 + 1e-12
+    if not ok:
+        n[1] += 1
+        print('MISMATCH', where, 'doc', cell, 'data', value)
+
+
+def W(a, b, decimals=9):
+    d = np.round(np.array(a) - np.array(b), decimals)
+    return float(wilcoxon(d).pvalue) if d.any() else 1.0
+
+
+def val(tr, t):
+    return max([v for s, v in tr if s <= t] or [0])
+
+
+def ttb(c, b, n):
+    for f in sorted(Path(R).glob(f'time_to_opt_{c}_r*.json')):
+        d = json.loads(f.read_text())
+        for i in range(n):
+            r = d[f'{c}-{i:02d}']
+            b[i] = max(b[i], r['cold']['value'], r['warm']['value'], *(v[1] for q, v in r.items() if q.startswith('core')))
+    return b
+
+
+def check_2_to_2_7():
+    """Main table, paired tests, seeds, anytime and equal-time highspy."""
+    D = {'n50': 'data/mkp/test_n50', 'n100': 'data/mkp/test_n100'}
+    e20, e30 = (J('eval_v2_m20.json'), J('eval_v2_m30.json'))
+    for r in tables(section('## 2. Kết quả'))[0][1:]:
+        k = r[0]
+        for j, nn in ((1, 'n50'), (3, 'n100')):
+            if k.startswith('exact'):
+                continue
+            src = (e30 if k.endswith('30') else e20)[D[nn]]
+            chk(f'§2 {k} {nn}', r[j], src[k])
+            chk(f'§2 {k} {nn} ms', r[j + 1], src[k + ':ms'])
+            assert abs(np.mean(src['per_instance'][k]) - src[k]) < 1e-12
+
+    def ps(src, name):
+        return np.array(src['per_instance'][name])
+    for r in tables(section('### 2.2'))[0][1:]:
+        nn, proc, base = r[:3]
+        src = (e30 if proc == 'core30' else e20)[D[nn]]
+        a, b = ('gnn_lp', 'greedy_' + base) if proc == 'greedy' else (f'gnn_lp+{proc}', f'{base}+{proc}')
+        d = ps(src, a) - ps(src, b)
+        for c, x in zip(r[3:], (d.mean(), 100 * (d > 0).mean(), 100 * (d < 0).mean(), W(ps(src, a), ps(src, b)))):
+            chk(f'§2.2 {r[:3]}', c, x)
+    for r in tables(section('### 2.3'))[0][1:]:
+        src = e20[D[r[0]]]
+        a, b = (ps(src, 'lpdual+core20'), ps(src, 'highs@200ms'))
+        d = a - b
+        for c, x in zip(r[2:], (d.mean(), 100 * (d > 0).mean(), 100 * (d < 0).mean(), W(a, b))):
+            chk(f'§2.3 {r[0]}', c, x)
+    for r in tables(section('### 2.4'))[0][1:]:
+        m = r[0].split()[0]
+        for c, key, f in ((r[1], 'rho_dual', 1), (r[2], 'rho_xlp', 1), (r[3], 'same_as_dual', 100)):
+            for t, nn in zip(c.split(' / '), ('n50', 'n100')):
+                chk(f'§2.4 {m} {key} {nn}', t, f * e20[D[nn]][f'{m}:{key}'])
+    r1 = J('core_highspy_r1.json')
+    r2 = J('core_highspy_r2.json')
+    r3 = J('core_highspy_r3.json')
+    S = {M: J(f'eval_seeds_m{M}.json') for M in (10, 15, 20, 30)}
+    for r in tables(section('### 2.5'))[0][1:]:
+        nn, proc = r[:2]
+        if proc == 'greedy':
+            src = S[20][D[nn]]['per_instance']
+            b = 'greedy_lpdual'
+            nm = 'gnn_lp_s%d'
+        elif proc == 'core25':
+            src = r1[D[nn]]
+            b = 'core25'
+            nm = 'gnn_lp_s%d+core25'
+        else:
+            src = S[int(proc[4:])][D[nn]]['per_instance']
+            b = 'lpdual+' + proc
+            nm = 'gnn_lp_s%d+' + proc
+        ds = [np.mean(np.array(src[nm % s]) - src[b]) for s in range(5)]
+        p = [W(src[nm % s], src[b]) for s in range(5)]
+        a, sd = r[2].split(' ± ')
+        chk(f'§2.5 {r[:2]} mean', a, np.mean(ds))
+        chk(f'§2.5 {r[:2]} sd', sd, np.std(ds, ddof=1))
+        lo, hi = r[3].strip('[]').split(', ')
+        chk(f'§2.5 {r[:2]} min', lo, min(ds))
+        chk(f'§2.5 {r[:2]} max', hi, max(ds))
+        chk(f'§2.5 {r[:2]} sig', r[4].split('/')[0], sum((x < 0.05 for x in p)))
+    A = {nn: J(f'anytime_{nn}.json')[D[nn]] for nn in D}
+    for r in tables(section('### 2.6'))[0][1:]:
+        s = A[r[0]]
+        c = 'lpdual+' + r[1]
+        P = s['per_instance']
+        g = 'gnn_lp+' + r[1]
+        v = (np.mean(P[c + ':ms']), np.mean(P[c]), np.mean(P['highs=' + c]), np.mean(P[c]) - np.mean(P['highs=' + c]), W(P[c], P['highs=' + c]), np.mean(P[g]) - np.mean(P[c]), W(P[g], P[c]))
+        for x, y in zip(r[2:], v):
+            chk(f'§2.6 {r[:2]}', x, y)
+    runs = (r1, r2, r3)
+    m3 = lambda nn, k: np.mean([x[D[nn]][k] for x in runs], axis=0)
+    T = tables(section('### 2.7'))
+    for r in T[0][1:]:
+        nn, M = r[:2]
+        a, b, c = (m3(nn, k + M) for k in ('core', 'full', 'warm'))
+        v = (m3(nn, 'core' + M + ':ms').mean(), a.mean(), b.mean(), c.mean(), (a - b).mean(), W(a, b), (a - c).mean(), W(a, c))
+        for x, y in zip(r[2:], v):
+            chk(f'§2.7 {r[:2]}', x, y)
+    for r in T[1][1:]:
+        for j, nn in ((1, 'n50'), (4, 'n100')):
+            chk(f'§2.7 B {r[0]} {nn} cold', r[j], m3(nn, 'full@' + r[0]).mean())
+            chk(f'§2.7 B {r[0]} {nn} warm', r[j + 1], m3(nn, 'warm@' + r[0]).mean())
+            chk(f'§2.7 B {r[0]} {nn} ms', r[j + 2], m3(nn, 'warm@' + r[0] + ':ms').mean())
+    G = J('core_highspy_gnn.json')
+    for r in T[2][1:]:
+        for j, nn in ((1, 'n50'), (3, 'n100')):
+            x = G[D[nn]]
+            ds = []
+            p = []
+            for s in range(5):
+                a, b = (x[f'gnn_lp_s{s}+core{r[0]}'], x[f'gnn_lp_s{s}+warm{r[0]}'])
+                ds.append(np.mean(np.array(a) - b))
+                p.append(W(a, b))
+            a, sd = r[j].split(' ± ')
+            w = f'§2.7 gnn M{r[0]} {nn}'
+            chk(w, a, np.mean(ds))
+            chk(w, sd, np.std(ds, ddof=1))
+            chk(w, r[j + 1].split('/')[0], sum((q < 0.05 for q in p)))
+
+
+def check_2_8():
+    """Greedy keys on all OR-Library classes."""
+    T = tables(section('### 2.8'))
+    o = J('orlib_greedy.json')
+    cl = T[0][0][1:10]
+    key = {'greedy scaled': 'scaled', 'greedy Senju–Toyoda': 'senju_toyoda', 'greedy dual': 'dual', 'greedy lpdual': 'lpdual'}
+    for r in T[0][1:]:
+        if r[0] in key:
+            g = {c: np.mean([x[key[r[0]]] for x in o if x['name'].startswith(c + '-')]) for c in cl}
+            for c, x in zip(cl, r[1:]):
+                chk(f'2.8 {r[0]} {c}', x, g[c])
+            chk(f'2.8 {r[0]} all', r[10], np.mean([x[key[r[0]]] for x in o]))
+    for z, x in zip(T[1][0][1:5], T[1][1][1:5]):
+        chk('2.8 fold ' + z, x, np.mean([a['fold_' + z] for a in o]))
+
+
+def check_2_9_and_2_10(bk):
+    """Core-ILP against the saved HiGHS incumbent traces."""
+
+    def cls(c, files, all_files):
+        D = [J(f) for f in all_files]
+        names = sorted(D[0])
+        B = {}
+        for k in names:
+            B[k] = max([bk[k]] + [max(d[k]['cold']['value'], d[k]['warm']['value'], *(v[1] for q, v in d[k].items() if q.startswith('core'))) for d in D])
+        return (names, B, [J(f) for f in files])
+
+    def rows(tab, c, names, B, D, off):
+        b = np.array([B[k] for k in names])
+        for r in tab:
+            M = r[off]
+            for col, kind in ((off + 1, 's'), (off + 2, 'core')):
+                cells = [x.strip() for x in r[col].split('/')]
+                for i, d in enumerate(D):
+                    x = np.array([d[k]['core' + M] for k in names])
+                    chk(f'{c} M{M} {kind} run{i}', cells[i] if len(cells) > 1 else cells[0], x[:, 0].mean() if kind == 's' else 100 * (1 - x[:, 1] / b).mean())
+            j = off + 3
+            if c == '5.100':
+                for d in D:
+                    chk(f'{c} M{M} opt', r[j].split('/')[0], sum((d[k]['core' + M][1] >= B[k] for k in names)))
+                j += 1
+            for h in ('cold', 'warm'):
+                g = [x.strip() for x in r[j].split('/')]
+                p = [x.strip() for x in r[j + 1].split('/')]
+                j += 2
+                for i, d in enumerate(D):
+                    a = np.array([d[k]['core' + M][1] for k in names]) / b
+                    e = np.array([val(d[k][h]['trace'], d[k]['core' + M][0]) for k in names]) / b
+                    chk(f'{c} M{M} {h} gap run{i}', g[i], 100 * (1 - e).mean())
+                    chk(f'{c} M{M} {h} p run{i}', p[i], W(a, e))
+    f5 = [f'time_to_opt_5.100_r{i}.json' for i in (1, 2)]
+    T = tables(section('### 2.9'))
+    N, B, D = cls('5.100', f5, f5)
+    for r in T[0][1:]:
+        h = 'warm' if r[0].startswith('warm') else 'cold'
+        end = 'chứng minh' in r[0]
+        for i, d in enumerate(D):
+            t = [d[k][h]['total'] if end else next((s for s, v in d[k][h]['trace'] if v >= B[k])) for k in N]
+            for x, y in zip(r[1:], (np.mean(t), np.median(t), max(t))):
+                chk(f'2.9 {r[0]} run{i}', x.split(' / ')[i], y)
+    rows(T[1][1:], '5.100', N, B, D, 0)
+    T = tables(section('### 2.10'))[0][1:]
+    for c, use, alls in (('10.100', (1, 3), (1, 2, 3)), ('5.250', (1, 2), (1, 2))):
+        N, B, D = cls(c, [f'time_to_opt_{c}_r{i}.json' for i in use], [f'time_to_opt_{c}_r{i}.json' for i in alls])
+        rows([r for r in T if r[0] == c], c, N, B, D, 1)
+
+
+def check_2_11(bk):
+    """Ablation of the key and the window."""
+    A = J('ablation.json')
+    T = tables(section('### 2.11'))
+    nm = {'n50': 'data/mkp/test_n50', 'n100': 'data/mkp/test_n100'}
+    opt = {}
+    for c in T[0][0][2:]:
+        k = nm.get(c, c)
+        rows = A[k]
+        b = list(load(k)[1])
+        if c == k:
+            b = ttb(c, b, len(rows))
+        opt[c] = np.array([max(x, *(d[1] for m in r.values() for d in m)) for x, r in zip(b, rows)])
+
+    def ag(c, m):
+        return 100 * (1 - np.array([np.mean([d[1] for d in r[m]]) for r in A[nm.get(c, c)]]) / opt[c])
+    cl = T[0][0][2:]
+    for r in T[0][1:]:
+        m = 'greedy_lpdual' if r[0].startswith('greedy') else r[0] + r[1]
+        for c, x in zip(cl, r[2:]):
+            chk(f'2.11 {m} {c}', x, ag(c, m).mean())
+    for r in T[1][1:]:
+        for x, (c, M) in zip(r[1:], (('n50', 20), ('n50', 30), ('n100', 20), ('n100', 30))):
+            P = J(f'eval_v2_m{M}.json')[nm[c]]['per_instance']
+            k = r[0].split()[0]
+            if k in ('lpdual', 'scaled', 'gnn'):
+                q = f'{k}+core{M}'
+                if q not in P:
+                    a = ag(c, k + str(M))
+                else:
+                    a = 100 * (1 - np.array(P[q]))
+                chk(f'2.11b {k} {c} {M}', x, a.mean())
+
+    G = J('core_highspy_gnn_nolp.json')
+    for r in T[2][1:]:
+        x = G[nm[r[0]]]
+        core, warm = (np.array([x[f'gnn_s{s}+{k}{r[1]}'] for s in range(5)]) for k in ('core', 'warm'))
+        d = (core - warm).mean()
+        seeds = sum(W(a, b) < 0.05 and (a - b).mean() * d > 0 for a, b in zip(core, warm))
+        ms = np.mean([x[f'gnn_s{s}+core{r[1]}:ms'] for s in range(5)])
+        for cell, value in zip(r[2:], (ms, 100 * (1 - core.mean()), 100 * (1 - warm.mean()), d,
+                                       W(core.mean(0), warm.mean(0)), seeds)):
+            chk(f'2.11c {r[:2]}', cell.split('/')[0], value)
+
+
+def check_2_12(bk):
+    """GNNs on OR-Library and on the matched n = 50 test sets."""
+    F = {'5': ['gnn_orlib_m20.json', 'gnn_orlib_m30.json', 'gnn_orlib_m30_rest.json'], 'm': ['gnn_orlib_matched_m10.json', 'gnn_orlib_matched_m30.json']}
+    D = {k: [J(f) for f in v] for k, v in F.items()}
+    extra = J('gnn_orlib_m30_30.100_rerun.json')
+    T = tables(section('### 2.12'))
+    cl = T[0][0][2:]
+    best = {}
+    for c in cl:
+        b = [bk[f'{c}-{i:02d}'] for i in range(30)]
+        b = ttb(c, b, 30)
+        for d in D['5'] + D['m'] + [extra]:
+            for i, r in enumerate(d.get(c, [])):
+                b[i] = max(b[i], *(v[1] for s in r.values() for k, v in s.items() if k == 'greedy' or k.isdigit()))
+        best[c] = np.array(b)
+
+    def g(which, c, s, p):
+        rs = next((d[c] for d in D[which] if c in d and p in d[c][0]['lpdual']))
+        ss = [s] if s in rs[0] else [x for x in rs[0] if re.fullmatch(s + '_s\\d', x)]
+        return 100 * (1 - np.array([[r[x][p][1] for r in rs] for x in ss]) / best[c])
+    for r in T[0][1:]:
+        s = r[0].split(',')[0]
+        w = 'm' if 'đúng m' in r[0] else '5'
+        p = 'greedy' if r[1] == '–' else r[1]
+        for c, x in zip(cl, r[2:]):
+            if not x:
+                continue
+            a = g(w, c, s, p)
+            chk(f'2.12 {r[0]} M{p} {c}', x, a.mean())
+    for r in T[2][1:]:
+        m = r[0].split('= ')[1]
+        for p, x in zip(('10', '20', '30'), r[1:]):
+            d = np.concatenate([g('m', c, 'lpdual', p)[0] - g('m', c, 'gnn_lp', p).mean(0) for c in cl if c.startswith(m + '.')])
+            chk(f'pooled m{m} M{p}', x, d.mean())
+            chk(f'pooled p m{m} M{p}', re.search('p = ([^)]+)', x)[1], W(d, 0 * d))
+    t = T[3]
+    O = {m: J(f'gnn_n50_matched_m{m}.json') for m in ('10', '30')}
+    for j, (m, p) in enumerate([(m, p) for m in ('10', '30') for p in ('greedy', '10', '20')], 1):
+        k = next(iter(O[m]))
+        rs = O[m][k]
+        b = np.array([max(x, *(v[1] for s in r.values() for q, v in s.items() if q == 'greedy' or q.isdigit())) for x, r in zip(load(k)[1], rs)])
+        G = lambda s: 100 * (1 - np.array([[r[x][p][1] for r in rs] for x in rs[0] if x == s or re.fullmatch(s + '_s\\d', x)]) / b)
+        for r in t[1:]:
+            if r[0] in ('lpdual', 'gnn_lp', 'gnn', 'scaled'):
+                chk(f'n50 m{m} {p} {r[0]}', r[j], G(r[0]).mean())
+            elif r[0].startswith('p,'):
+                chk(f'n50 m{m} {p} p', r[j], W(G('lpdual')[0], G('gnn_lp').mean(0)))
+            else:
+                l = G('lpdual')[0]
+                q = [(W(l, a), l.mean() - a.mean()) for a in G('gnn_lp')]
+                assert r[j] == f'{sum((x < 0.05 and y > 0 for x, y in q))}/{sum((x < 0.05 and y < 0 for x, y in q))}', (m, p, r[j], q)
+                n[0] += 1
+
+
+if __name__ == '__main__':
+    best = read_results(Path('data/orlib/mkcbres.txt'))[0]
+    check_2_to_2_7()
+    check_2_8()
+    check_2_9_and_2_10(best)
+    check_2_11(best)
+    check_2_12(best)
+    print(f'{n[0]} cells checked, {n[1]} mismatches')
+    sys.exit(n[1] > 0)

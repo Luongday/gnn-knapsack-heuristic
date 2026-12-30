@@ -41,34 +41,24 @@ def solve_knapsack_dp_np(
     if n == 0:
         return []
 
-    w_arr = np.asarray(weights, dtype=np.int32)
-    v_arr = np.asarray(values,  dtype=np.int32)
+    dp   = np.zeros(capacity + 1, dtype=np.int64)
+    keep = np.zeros((n, capacity + 1), dtype=np.bool_)
 
-    dp   = np.zeros((n + 1, capacity + 1), dtype=np.int32)
-    keep = np.zeros((n + 1, capacity + 1), dtype=np.bool_)
-    caps = np.arange(capacity + 1, dtype=np.int32)
-
-    for i in range(1, n + 1):
-        w_i = int(w_arr[i - 1])
-        v_i = int(v_arr[i - 1])
-
-        dp[i] = dp[i - 1].copy()
-
-        feasible = caps >= w_i
-        if feasible.any():
-            prev_vals = dp[i - 1, caps[feasible] - w_i] + v_i
-            improved  = prev_vals > dp[i, feasible]
-            idx       = np.where(feasible)[0][improved]
-            dp[i, idx]   = prev_vals[improved]
-            keep[i, idx] = True
+    for i in range(n):
+        w = int(weights[i])
+        if w > capacity:
+            continue
+        cand = dp[:capacity + 1 - w] + int(values[i])   # a copy, so dp can be updated in place
+        np.greater(cand, dp[w:], out=keep[i, w:])
+        np.maximum(cand, dp[w:], out=dp[w:])
 
     # Backtrack
     res = [0] * n
     c = capacity
-    for i in range(n, 0, -1):
+    for i in range(n - 1, -1, -1):
         if keep[i, c]:
-            res[i - 1] = 1
-            c -= int(w_arr[i - 1])
+            res[i] = 1
+            c -= int(weights[i])
     return res
 
 

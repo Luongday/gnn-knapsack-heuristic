@@ -18,6 +18,7 @@ for _p in [str(_HERE), str(_HERE.parent), str(_HERE.parents[2])]:
         sys.path.insert(0, _p)
 
 from src.core.instance_loader import load_instance, list_instances
+from src.gnn.Knapsack_GNN.Dp import solve_knapsack_dp as _solve_dp
 
 DEFAULT_MAX_CAPACITY = 500_000
 
@@ -29,28 +30,8 @@ def mark(msg: str) -> None:
 def solve_knapsack_dp(
     weights: np.ndarray, values: np.ndarray, capacity: int,
 ) -> List[int]:
-    """0/1 Knapsack DP with numpy bool backtracking array."""
-    n  = len(weights)
-    dp = np.zeros(capacity + 1, dtype=np.int64)
-    choice = np.zeros((n, capacity + 1), dtype=bool)
-
-    for i in range(n):
-        w_i = int(weights[i])
-        v_i = int(values[i])
-        for w in range(capacity, w_i - 1, -1):
-            take = dp[w - w_i] + v_i
-            if take > dp[w]:
-                dp[w] = take
-                choice[i, w] = True
-
-    selected: List[int] = []
-    w = capacity
-    for i in range(n - 1, -1, -1):
-        if choice[i, w]:
-            selected.append(i)
-            w -= int(weights[i])
-    selected.sort()
-    return selected
+    """Exact 0/1 knapsack DP; same implementation as the DP step of GNN+DP."""
+    return np.flatnonzero(_solve_dp(weights, values, capacity)).tolist()
 
 
 def _default_dataset_dir() -> Path:

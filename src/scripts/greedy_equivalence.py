@@ -2,7 +2,7 @@
 
 For each test dir and each GNN checkpoint, compares against DP optimum:
   - greedy by ratio vs greedy by model prob (identical-solution rate)
-  - top-m DP subset seeded by ratio vs seeded by model prob
+  - top-m DP subset seeded by ratio vs seeded by model prob (paired win/lose, Wilcoxon p)
   - Spearman rank correlation between model prob and ratio
 
 Usage:
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from scipy.stats import spearmanr
+from scipy.stats import spearmanr, wilcoxon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -57,6 +57,13 @@ def evaluate_dir(test_dir: Path, models: dict, top_m: int) -> dict:
             rows[f"{name}:same_as_greedy"].append(float(torch.equal(x, x_greedy)))
             rows[f"{name}:spearman"].append(spearmanr(p.numpy(), ratio.numpy())[0])
 
+    if not rows["greedy"]:
+        raise SystemExit(f"no .npz files directly in {test_dir}")
+    for name in models:
+        d = np.round(np.subtract(rows[f"{name}+DP{top_m}"], rows[f"ratio+DP{top_m}"]), 9)
+        p = wilcoxon(d).pvalue if d.any() else 1.0
+        print(f"{test_dir}: {name}+DP{top_m} - ratio+DP{top_m} = {d.mean():+.5f}, "
+              f"win/lose {(d > 0).sum()}/{(d < 0).sum()}, p = {p:.1e}")
     return {k: float(np.mean(vals)) for k, vals in rows.items()}
 
 

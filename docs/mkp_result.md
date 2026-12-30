@@ -1,9 +1,9 @@
 # MKP: GNN hai phía trên multi-dimensional knapsack
 
-*Ngày: 2026-12-07, hiệu chỉnh 2026-12-21, bổ sung 5 seed, đường ratio–thời gian và HiGHS qua highspy 2026-12-22, GNN trên OR-Library 2026-12-30 · Phần cứng: RTX 5060 Laptop 8 GB, WSL2 16 CPU logic (đo 2026-12-22)*
+*Ngày: 2026-12-07, hiệu chỉnh 2026-12-21, bổ sung 5 seed, đường ratio–thời gian và HiGHS qua highspy 2026-12-22, GNN trên OR-Library 2026-12-30, kiểm toán số liệu 2026-12-31 · Phần cứng: RTX 5060 Laptop 8 GB, WSL2 16 CPU logic (đo 2026-12-22)*
 
 Tiếp nối `docs/negative_result.md` §8, hướng 1. Trên 0/1 knapsack một ràng buộc,
-mọi mô hình học được đều hội tụ về Greedy v/w. Câu hỏi ở đây: khi có nhiều ràng
+không mô hình học được nào hơn Greedy v/w một cách nhất quán. Câu hỏi ở đây: khi có nhiều ràng
 buộc (không còn một tỉ lệ v/w duy nhất), GNN có vượt được các heuristic cổ điển
 mạnh nhất không?
 
@@ -16,13 +16,18 @@ mạnh nhất không?
 > `scipy.optimize.milp`, yếu hơn highspy 1.16.1. §2.7 đo lại với highspy, một luồng, ở cả
 > hai phía và lặp lại 3 lượt: core-ILP vẫn thắng ở cùng thời gian, trừ n50 với M = 10
 > (không khác biệt có ý nghĩa so với highspy có warm start).
+>
+> **Kiểm toán 2026-12-31.** 1085 ô trong các bảng §2–2.12 (chưa kể bảng thêm hôm nay ở §2.11) được tính lại từ kết quả đã lưu
+> (`src/mkp/check_tables.py`): 16 ô lệch một đơn vị ở chữ số cuối do làm tròn, đã sửa. Nhãn của bốn tập test được giải lại với gap 0 (§1). Một
+> nhận định được sửa: không chỉ khoá LP-dual mới cho core-ILP lợi thế trước HiGHS (§2.11). Kết luận null không đổi.
 
 ## Tóm tắt
 
 1. **MKP có khoảng trống so với greedy.** Greedy theo scaled efficiency kém tối ưu
    3.6–4.8%, greedy theo khóa LP tốt nhất kém 0.9–1.7%. Giải chính xác bằng HiGHS
-   qua scipy mất 0.56 s (n = 50) và 5.1 s (n = 100) theo median. Trên 0/1 KP, B&B chỉ mất vài ms.
-2. **Không có LP features, GNN thua mọi khóa LP** (0.9726 so với 0.9832 ở n50, p < 1e-8).
+   qua scipy mất 0.56 s (n = 50) và 5.1 s (n = 100) theo median. Trên 0/1 KP tương quan yếu, B&B chỉ mất vài ms.
+2. **Không có LP features, GNN thua mọi khóa LP** (ở n50: 0.9726 so với
+   0.9832 của `lpdual`, p = 4e-9, và 0.9807 của `greedy_dual`, p = 8e-6; ở n100 p < 1e-16 với cả hai).
 3. **Có LP features, GNN không hơn khóa cổ điển `lpdual`** (greedy theo x_lp, hoà
    thì xếp theo dual efficiency):
    - Ở greedy: thua 0.09% (n50) và 0.02% (n100), không có ý nghĩa (p = 0.25 / 0.27).
@@ -50,9 +55,11 @@ mạnh nhất không?
 8. **Trên hai lớp khó hơn, lợi thế đó kéo dài tới vài giây.** Với core30, core-ILP hơn HiGHS cùng
    thời gian ở 10.100 (gap 0.066% so với 0.19%, khoảng 1.8 s) và 5.250 (0.012% so với 0.04%,
    khoảng 6.4 s). HiGHS chỉ chứng minh xong 10/30 và 3/30 instance trong 30 s (§2.10).
-9. **Lợi thế đó cần cả khoá LP-dual lẫn ILP nhỏ.** Core-ILP với điểm ngẫu nhiên kém tối ưu 6–17%.
+9. **Lợi thế đó cần cả một khoá tốt lẫn ILP nhỏ.** Core-ILP với điểm ngẫu nhiên kém tối ưu 6–17%.
    Cửa sổ ngẫu nhiên lặp lại trong cùng thời gian còn gap gấp 5–9 lần cửa sổ LP (M = 30), và kém
-   HiGHS warm start. Bỏ giá đối ngẫu, chỉ giữ x_lp, làm gap tăng 6–22 lần (M = 30) (§2.11).
+   HiGHS warm start. Bỏ giá đối ngẫu, chỉ giữ x_lp, làm gap tăng 6–22 lần (M = 30). Khoá LP-dual là khoá tốt nhất đã thử,
+   nhưng không phải khoá duy nhất đủ tốt: trên dữ liệu tự sinh, khoá của GNN không có LP features cũng thắng HiGHS ở
+   M = 20 và 30, và thua ở n100 với M = 10 (§2.11).
 10. **Trên OR-Library, không GNN nào hơn `lpdual` có ý nghĩa sau Bonferroni** (9 lớp, 5 seed, 90 phép so).
     GNN có LP features kém rõ khi m lúc chạy khác lúc train. Khi train đúng m, nó không khác lpdual có ý nghĩa
     ở m = 30; ở m = 10 nó kém hơn khi M = 20–30. GNN không có LP features kém rõ ở hầu hết các lớp. Trên dữ liệu
@@ -75,6 +82,14 @@ Tất cả instance được HiGHS (`scipy.optimize.milp`) giải với gap mặ
 nên "tối ưu" lưu trong dữ liệu có thể thiếu tối đa 0.01%: một số ratio trong
 bảng vượt 1 (cao nhất 1.0001). Từ 2026-12-21, `solve_exact` dùng `mip_rel_gap = 0`,
 nhưng dữ liệu chưa sinh lại.
+
+Ngày 2026-12-31, bốn tập test (n50, n100, n50_m10, n50_m30; 800 instance) được giải lại với gap 0 bằng
+`src/mkp/check_labels.py`. Cả 800 đều được chứng minh tối ưu. Nhãn cũ thấp hơn tối ưu ở 1/200 instance n50
+và 5/200 instance n100 (nhiều nhất 0.01%), và đúng hoàn toàn ở hai tập m = 10 và 30. Nếu dùng nhãn mới,
+ratio trung bình giảm không quá 2e-6: trong `eval_v2_m20.json` và `eval_v2_m30.json` chỉ hai số đổi ở chữ số
+thứ tư, đều ở n100 (`greedy_dual` 0.9899 thành 0.9898, `lpdual+core30` 0.9999 thành 0.9998), và không phép so
+nào với lpdual đổi phía của ngưỡng p = 0.05. Các bảng vẫn dùng nhãn cũ. Nhãn train và val với m = 5 chưa
+được giải lại.
 
 | Bộ | seed | số instance | n × m | median giải chính xác |
 |---|---|---|---|---|
@@ -104,7 +119,8 @@ m = 10, n = 100 bị loại vì HiGHS chạm giới hạn 60 s ở 4/10 instance
   - Đặc trưng item: v_i / max v (và x_lp nếu có `--lp_feats`).
   - Đặc trưng ràng buộc: tightness (và phần cận LP của ràng buộc đó, nếu có LP features).
   - Cạnh: n · w_ij / c_j.
-  - Rút kinh nghiệm từ báo cáo trước, mô hình **không** được cho khóa greedy trong đầu vào.
+  - `gnn` không được cho khóa greedy nào trong đầu vào. `gnn_lp` thì được cho gần đủ: x_lp là khóa chính của
+    lpdual, còn phần cận LP của ràng buộc cho biết giá đối ngẫu (sai khác một hệ số chung).
 
 ## 2. Kết quả
 
@@ -247,9 +263,9 @@ Mọi M đã chạy đều được báo cáo. Dữ liệu: `results/MKP/anytime
 | n50 | core25 | 242 | 0.99957 | 0.99844 | +0.00114 | 2e-9 | +0.00008 | 0.33 |
 | n50 | core30 | 373 | 0.99985 | 0.99879 | +0.00106 | 3e-9 | +0.00004 | 0.33 |
 | n100 | core10 | 20 | 0.99550 | 0.97147 | +0.02403 | 1e-34 | +0.00062 | 5e-4 |
-| n100 | core15 | 49 | 0.99817 | 0.99302 | +0.00515 | 5e-21 | +0.00023 | 0.030 |
+| n100 | core15 | 48 | 0.99817 | 0.99302 | +0.00515 | 5e-21 | +0.00023 | 0.030 |
 | n100 | core20 | 159 | 0.99925 | 0.99826 | +0.00099 | 7e-17 | +0.00003 | 0.94 |
-| n100 | core25 | 547 | 0.99964 | 0.99902 | +0.00062 | 4e-14 | +0.00003 | 0.27 |
+| n100 | core25 | 546 | 0.99964 | 0.99902 | +0.00062 | 4e-14 | +0.00003 | 0.27 |
 | n100 | core30 | 1257 | 0.99985 | 0.99929 | +0.00056 | 1e-17 | −0.00002 | 0.38 |
 
 Cột ms là thời gian trung bình của lpdual+core. p95 lớn hơn nhiều (n100 core30: 2.9 s),
@@ -423,7 +439,7 @@ luồng, gap 0) và ghi lại thời điểm của mọi nghiệm tốt hơn. Ha
 
 | | trung bình | median | lớn nhất |
 |---|---|---|---|
-| highspy, tìm ra tối ưu | 1.91 / 2.24 | 0.28 / 0.30 | 14.7 / 17.2 |
+| highspy, tìm ra tối ưu | 1.91 / 2.24 | 0.28 / 0.30 | 14.6 / 17.2 |
 | highspy, chứng minh xong | 4.33 / 4.88 | 3.42 / 3.61 | 20.4 / 23.9 |
 | warm, tìm ra tối ưu | 2.11 / 2.31 | 0.31 / 0.28 | 16.1 / 17.7 |
 | warm, chứng minh xong | 4.74 / 4.97 | 3.34 / 3.52 | 23.5 / 23.2 |
@@ -444,7 +460,8 @@ So lpdual+coreM với nghiệm HiGHS đang giữ đúng lúc core chạy xong. G
 - **M = 10, 15:** core thắng rõ trong cả hai lượt, còn ý nghĩa sau hiệu chỉnh Bonferroni (× 10).
   Ở mốc này HiGHS mới có vài nghiệm sơ bộ: bản không warm start chỉ xuống dưới gap 1% sau khoảng
   0.065 s (median), còn bản warm mới cải thiện nghiệm greedy (0.97%) ở 18–19/30 instance.
-- **M = 20, 25:** core có gap trung bình nhỏ hơn, nhưng p không giữ được sau hiệu chỉnh ở cả hai lượt.
+- **M = 20, 25:** core có gap trung bình nhỏ hơn. Với M = 20, hai phép so qua hiệu chỉnh ở lượt 1 (p × 10 = 0.03
+  và 0.047) nhưng không qua ở lượt 2. Với M = 25, không phép so nào qua ở lượt nào.
 - **M = 30:** gap của core vẫn nhỏ hơn nhưng không có ý nghĩa. Khi đó core mới tối ưu ở 21/30.
 - Tính trên từng instance, HiGHS đạt giá trị của core sau 2.3–4.1 lần thời gian của core với
   M = 10, 15, khoảng 1–1.2 lần với M = 20, và 0.3–0.6 lần với M = 25, 30 (median). Vậy từ M = 25,
@@ -475,16 +492,16 @@ Core so với nghiệm HiGHS đang giữ đúng lúc core chạy xong. Mỗi ô 
 
 | Lớp | M | giây | core | highspy | p | warm | p |
 |---|---|---|---|---|---|---|---|
-| 10.100 | 10 | 0.019 / 0.023 | 0.709 | 9.79 / 3.38 | 2e-9 / 2e-9 | 0.926 / 0.926 | 0.004 / 0.004 |
-| 10.100 | 15 | 0.043 / 0.056 | 0.417 | 3.38 / 3.19 | 2e-9 / 2e-9 | 0.926 / 0.888 | 6e-6 / 6e-6 |
+| 10.100 | 10 | 0.019 / 0.023 | 0.709 | 9.79 / 3.38 | 2e-9 / 2e-9 | 0.925 / 0.925 | 0.004 / 0.004 |
+| 10.100 | 15 | 0.043 / 0.056 | 0.417 | 3.38 / 3.19 | 2e-9 / 2e-9 | 0.925 / 0.888 | 6e-6 / 6e-6 |
 | 10.100 | 20 | 0.13 / 0.19 | 0.246 | 1.60 / 1.00 | 3e-5 / 9e-4 | 0.547 / 0.412 | 7e-5 / 0.01 |
 | 10.100 | 25 | 0.57 / 0.71 | 0.117 | 0.372 / 0.355 | 5e-4 / 6e-4 | 0.257 / 0.239 | 2e-4 / 0.001 |
 | 10.100 | 30 | 1.69 / 1.91 | 0.066 | 0.201 / 0.186 | 5e-4 / 6e-4 | 0.189 / 0.190 | 3e-4 / 3e-4 |
-| 10.100 | 40 | 6.71 / 6.89 | 0.045 / 0.047 | 0.119 / 0.124 | 0.004 / 0.004 | 0.156 / 0.156 | 7e-4 / 0.001 |
-| 5.250 | 10 | 0.021 / 0.019 | 0.258 | 4.86 / 17.9 | 2e-9 / 2e-9 | 0.347 / 0.344 | 0.01 / 0.02 |
+| 10.100 | 40 | 6.71 / 6.88 | 0.045 / 0.047 | 0.119 / 0.124 | 0.004 / 0.004 | 0.156 / 0.156 | 7e-4 / 0.001 |
+| 5.250 | 10 | 0.021 / 0.019 | 0.258 | 4.86 / 17.9 | 2e-9 / 2e-9 | 0.347 / 0.344 | 0.01 / 0.01 |
 | 5.250 | 15 | 0.048 / 0.046 | 0.138 | 1.43 / 1.45 | 2e-9 / 2e-9 | 0.333 / 0.333 | 8e-6 / 8e-6 |
-| 5.250 | 20 | 0.23 / 0.36 | 0.073 | 0.603 / 0.354 | 6e-5 / 5e-4 | 0.216 / 0.179 | 2e-5 / 1e-4 |
-| 5.250 | 25 | 1.71 / 1.82 | 0.028 | 0.078 / 0.068 | 7e-6 / 7e-6 | 0.082 / 0.077 | 1e-5 / 1e-5 |
+| 5.250 | 20 | 0.23 / 0.36 | 0.072 | 0.603 / 0.354 | 6e-5 / 5e-4 | 0.216 / 0.179 | 2e-5 / 1e-4 |
+| 5.250 | 25 | 1.71 / 1.82 | 0.028 | 0.078 / 0.067 | 7e-6 / 7e-6 | 0.082 / 0.077 | 1e-5 / 1e-5 |
 | 5.250 | 30 | 6.69 / 6.09 | 0.013 / 0.011 | 0.040 / 0.039 | 2e-4 / 2e-4 | 0.043 / 0.043 | 6e-5 / 5e-5 |
 | 5.250 | 40 | 9.95 / 9.81 | 0.035 / 0.032 | 0.029 / 0.028 | 0.22 / 0.24 | 0.027 / 0.026 | 0.37 / 0.25 |
 
@@ -528,16 +545,16 @@ Gap trung bình (%):
 | greedy lpdual, không ILP | | 1.678 | 0.873 | 0.968 | 1.292 | 0.391 |
 | **lpdual** | 10 | **0.769** | **0.450** | **0.425** | **0.709** | **0.258** |
 | xlp_rand | 10 | 1.150 | 0.706 | 0.746 | 0.777 | 0.358 |
-| scaled | 10 | 2.762 | 2.724 | 2.544 | 3.927 | 2.145 |
+| scaled | 10 | 2.762 | 2.723 | 2.544 | 3.927 | 2.145 |
 | senju_toyoda | 10 | 2.884 | 2.465 | 2.501 | 3.778 | 2.343 |
 | random | 10 | 15.51 | 16.53 | 17.23 | 17.30 | 16.83 |
 | win_lp | 10 | 0.805 | 0.466 | 0.450 | 0.694 | 0.238 |
 | win_rand | 10 | 1.456 | 0.804 | 0.921 | 1.224 | 0.378 |
-| lns_rand | 10 | 1.250 | 0.739 | 0.835 | 1.106 | 0.357 |
-| **lpdual** | 20 | **0.098** | **0.075** | **0.076** | **0.246** | **0.073** |
+| lns_rand | 10 | 1.250 | 0.739 | 0.834 | 1.106 | 0.357 |
+| **lpdual** | 20 | **0.098** | **0.075** | **0.076** | **0.246** | **0.072** |
 | xlp_rand | 20 | 0.540 | 0.460 | 0.483 | 0.525 | 0.296 |
 | scaled | 20 | 0.627 | 1.159 | 1.135 | 2.206 | 1.519 |
-| senju_toyoda | 20 | 0.610 | 1.035 | 0.933 | 2.001 | 1.483 |
+| senju_toyoda | 20 | 0.609 | 1.035 | 0.933 | 2.001 | 1.483 |
 | random | 20 | 10.76 | 14.43 | 14.94 | 14.71 | 16.05 |
 | win_lp | 20 | 0.149 | 0.141 | 0.139 | 0.270 | 0.090 |
 | win_rand | 20 | 1.019 | 0.701 | 0.787 | 1.091 | 0.339 |
@@ -566,8 +583,8 @@ Gap trung bình (%):
 - **Thống kê:** lpdual hơn bốn khoá kia, và `win_lp` hơn hai bản cửa sổ ngẫu nhiên, ở 89/90 phép so sau
   hiệu chỉnh Bonferroni (ngưỡng 5.6e-4). Ngoại lệ: `xlp_rand` ở 10.100, M = 10 (p = 0.07).
 - **So với HiGHS warm start ở cùng thời gian** (ba lớp OR-Library, M = 20 và 30, dùng dãy nghiệm đã lưu ở
-  §2.9–2.10): `lns_rand` kém HiGHS ở cả sáu ô, năm ô có p ≤ 9e-5, ô còn lại p = 0.03. Không khoá thay
-  thế nào hơn HiGHS có ý nghĩa sau hiệu chỉnh.
+  §2.9–2.10): `lns_rand` kém HiGHS ở cả sáu ô, năm ô có p ≤ 9e-5, ô còn lại p = 0.03. Không khoá cổ điển thay
+  thế nào hơn HiGHS có ý nghĩa sau hiệu chỉnh. Khoá của GNN thì có, trên dữ liệu tự sinh (xem dưới).
 
 **GNN không có LP features trong core-ILP (một seed).** Điều này không có trong bảng §2, dù số liệu
 đã có trong `eval_v2_m20.json` và `eval_v2_m30.json`:
@@ -575,7 +592,7 @@ Gap trung bình (%):
 | gap (%) | n50, M = 20 | n50, M = 30 | n100, M = 20 | n100, M = 30 |
 |---|---|---|---|---|
 | lpdual | 0.098 | 0.015 | 0.075 | 0.015 |
-| gnn (không LP features) | 0.114 | 0.007 | 0.142 | 0.028 |
+| gnn (không LP features) | 0.113 | 0.007 | 0.142 | 0.028 |
 | scaled | 0.627 | 0.085 | 1.159 | 0.303 |
 
 - So với lpdual, GNN này thua rõ ở n100/M = 20 (p = 2e-6) và không khác có ý nghĩa ở ba ô còn lại
@@ -586,6 +603,28 @@ Gap trung bình (%):
 > đối ngẫu", dựa trên tương quan hạng 0.95–0.97 và một seed. Kết luận đó quá mạnh. Với 5 seed, gap ở
 > n100/M = 20 là 0.176%, seed ở bảng trên là seed tốt nhất trong năm. `scaled` cũng có tương quan 0.91–0.95
 > mà kém xa. Trên OR-Library mô hình này kém lpdual rõ rệt (§2.12).
+
+**GNN không có LP features so với HiGHS ở cùng thời gian (5 seed, đo 2026-12-31).** Cùng cách đo với §2.7: highspy
+một luồng, HiGHS được warm start bằng greedy lpdual và chạy đúng thời gian mà gnn+core vừa dùng trên từng instance
+(`results/MKP/core_highspy_gnn_nolp.json`). Gap theo %, lấy trung bình qua 5 seed trước khi kiểm định; cột cuối là số seed
+có p < 0.05 cùng chiều với chênh trung bình:
+
+| Tập | M | ms | gnn+core: gap | warm: gap | chênh ratio | p | seed |
+|---|---|---|---|---|---|---|---|
+| n50 | 10 | 15 | 1.079 | 0.942 | −0.00137 | 0.07 | 0/5 |
+| n50 | 20 | 85 | 0.122 | 0.207 | +0.00085 | 3e-6 | 5/5 |
+| n50 | 30 | 291 | 0.011 | 0.086 | +0.00075 | 4e-10 | 5/5 |
+| n100 | 10 | 10 | 1.086 | 0.687 | −0.00399 | 2e-12 | 5/5 |
+| n100 | 20 | 95 | 0.176 | 0.227 | +0.00050 | 5e-4 | 4/5 |
+| n100 | 30 | 987 | 0.033 | 0.064 | +0.00031 | 2e-10 | 5/5 |
+
+- Core-ILP với khoá của GNN này **thắng HiGHS ở M = 20 và 30, cả hai kích thước** (bốn ô, còn ý nghĩa sau Bonferroni cho 6
+  phép so). Với M = 10 nó thua ở n100 và không khác có ý nghĩa ở n50.
+- Vậy lợi thế trước HiGHS không đòi hỏi đúng khoá LP-dual khi cửa sổ phủ 20–60% số item. Nhưng khoá đó vẫn tốt hơn hoặc
+  ngang: trong cùng buổi đo, lpdual+core hơn gnn+core ở M = 10 (cả hai kích thước) và ở n100 với M = 20, 30 (p ≤ 2e-4), không khác
+  có ý nghĩa ở n50 với M = 20, 30.
+- Phép so được làm sau khi vòng phản biện chỉ ra điểm này, và chỉ trên dữ liệu cùng phân phối với tập train. Chưa có phép so
+  tương ứng với HiGHS trên OR-Library.
 
 Lưu ý khi đọc số:
 - Một lượt đo trên một máy. Các cột OR-Library chỉ có 30 instance.
@@ -693,8 +732,8 @@ phải phép so chọn trước.
 - Lợi thế này **không** luôn giảm khi M tăng: ở m = 30 nó thấy ở M = 20 mà không thấy ở M = 10.
 - Trên OR-Library lợi thế này không được xác nhận; dấu hiệu gần nhất là m = 10, M = 10 ở bảng gộp trên, chỉ
   0.018 điểm %. Nhưng 30 instance chỉ phát hiện được chênh lệch lớn:
-  ở n = 100, M = 10, khoảng tin cậy 95% của chênh lệch rộng khoảng ±0.13–0.14 điểm %, ngang với mức hơn
-  ở trên. Vì vậy số liệu không loại trừ một lợi thế nhỏ ở n = 100. Ở n = 500, khoảng này chỉ còn ±0.015–0.045 với
+  ở n = 100, M = 10, khoảng tin cậy 95% của chênh lệch rộng khoảng ±0.13–0.15 điểm %, ngang với mức hơn
+  ở trên. Vì vậy số liệu không loại trừ một lợi thế nhỏ ở n = 100. Ở n = 500, khoảng này chỉ còn ±0.015–0.05 với
   M = 10 và khoảng ±0.01–0.02 với M = 20–30.
 
 Lưu ý khi đọc số:
@@ -721,8 +760,9 @@ Lưu ý khi đọc số:
   khoảng cách giữa các thủ tục (greedy → core: 0.8–1.6%). Lưu ý: so theo cặp không
   bị ảnh hưởng bởi gap 1e-4 của nhãn, vì hai phương pháp chia cho cùng một giá trị
   tối ưu.
-- **Core-ILP là phát hiện thực dụng nhất.** Một thủ tục cổ điển, không cần học, vượt HiGHS
-  ở cùng thời gian, kể cả highspy có warm start (§2.7). Ở n100 nó đạt 0.9998 trong khoảng
+- **Core-ILP là phát hiện thực dụng nhất.** Trên dữ liệu tự sinh, một thủ tục cổ điển, không cần học, vượt HiGHS
+  ở cùng thời gian, kể cả highspy có warm start, ở 19/20 phép so (§2.7). Trên OR-Library, phạm vi hẹp hơn: ở 5.100 lợi
+  thế chỉ chắc chắn ở khoảng 15–35 ms (§2.9), còn ở 5.250 với M = 40, core-ILP mất lợi thế: gap hơi cao hơn HiGHS, không có ý nghĩa (§2.10). Ở n100 nó đạt 0.9998 trong khoảng
   1 s. Ở n50 lợi thế chỉ có trước khi HiGHS giải xong cả bài toán (khoảng 0.4 s).
 - **Cách gọi solver đổi được kết luận.** Hai lượt đo trong cùng ngày, lệch phiên bản HiGHS
   hoặc số luồng giữa hai phía, đã cho kết luận khác ở n50. Phải cố định cả hai.
@@ -730,7 +770,9 @@ Lưu ý khi đọc số:
   chỉ 0.971). Warm start bằng greedy lấp khoảng trống này (0.9932 ở n100 với 20 ms).
 
 - **Khoá quyết định cửa sổ, ILP khai thác nó.** Thiếu một trong hai thì mất lợi thế (§2.11). Vì vậy
-  "lợi ích đến từ tìm kiếm chính xác" chỉ đúng khi cửa sổ được đặt bằng khoá LP-dual.
+  "lợi ích đến từ tìm kiếm chính xác" chỉ đúng khi cửa sổ được đặt bằng một khoá đủ tốt. LP-dual là khoá tốt nhất đã thử và
+  không cần học. Khoá của GNN không có LP features cũng đủ để thắng HiGHS trên dữ liệu tự sinh với M ≥ 20, nhưng kém
+  LP-dual ở n = 100.
 
 ### Giới hạn còn lại
 
@@ -741,7 +783,8 @@ Lưu ý khi đọc số:
   Phép so với HiGHS cần đọc ở §2.7.
 - Ba lượt đo ở §2.7 chạy trên cùng một máy, trong cùng một buổi; chưa thử máy khác. §2.6 chạy
   một lượt.
-- Nhãn tối ưu của dữ liệu đang có chỉ đúng tới gap 1e-4.
+- Nhãn lưu trong dữ liệu m = 5 chỉ đúng tới gap 1e-4. Với hai tập test, sai lệch thật đã đo được: 6/400
+  instance, nhiều nhất 0.01% (§1).
 
 ## 4. Hướng tiếp theo
 
@@ -826,6 +869,7 @@ list() { for s in 0 1 2 3 4; do echo gnn_s$s=$R/gnn$1_s$s.pt gnn_lp_s$s=$R/gnn_l
 cp $R/gnn.pt $R/gnn_s0.pt; cp $R/gnn_lp.pt $R/gnn_lp_s0.pt   # seed 0 của bộ m = 5
 $P -m src.mkp.gnn_orlib --data $C data/mkp/test_n50 data/mkp/test_n100 --windows 10 20 \
     --models $(list "") --out $R/gnn_orlib_m20.json
+# Bản đã đo chia làm hai file: gnn_orlib_m30.json (ba lớp) và gnn_orlib_m30_rest.json (sáu lớp)
 $P -m src.mkp.gnn_orlib --data $C --windows 30 --models $(list "") --out $R/gnn_orlib_m30.json
 for m in 10 30; do
   $P -m src.mkp.gnn_orlib --data $m.100 $m.250 $m.500 --windows 10 20 30 --models $(list _m$m) \
@@ -869,9 +913,23 @@ for r in 2 3; do
 done
 $P -m src.mkp.core_highspy --test_dirs $D --budget_ms --models $MODELS \
     --out results/MKP/core_highspy_gnn.json   # GNN so với HiGHS ở thời gian của GNN, khoảng 20 phút
+NOLP="gnn_s0=results/MKP/gnn.pt"
+for s in 1 2 3 4; do NOLP="$NOLP gnn_s$s=results/MKP/gnn_s$s.pt"; done
+$P -m src.mkp.core_highspy --test_dirs $D --windows 10 20 30 --budget_ms --models $NOLP \
+    --out results/MKP/core_highspy_gnn_nolp.json   # §2.11, GNN không có LP features, khoảng 17 phút
 $P -m src.mkp.core_highspy --out results/MKP/core_highspy_r2.json --plot docs/mkp_anytime.png
 ```
 
 `eval_v2_m*.json` lưu ratio từng instance (`per_instance`) và các phép so theo cặp
 (`paired`). Bảng §2.3 tính từ `per_instance`. Dữ liệu sinh ở trên dùng gap 0, nên
-có thể khác chút ít so với dữ liệu gốc (gap 1e-4).
+có thể khác chút ít so với dữ liệu gốc (gap 1e-4). Kiểm tra nhãn của các tập test (§1):
+
+```bash
+$P -m src.mkp.check_labels data/mkp/test_n50 data/mkp/test_n100 data/mkp/test_n50_m10 data/mkp/test_n50_m30
+```
+
+Đối chiếu mọi ô trong các bảng §2–2.12 với kết quả đã lưu (khoảng 10 giây, chỉ đọc):
+
+```bash
+$P -m src.mkp.check_tables
+```

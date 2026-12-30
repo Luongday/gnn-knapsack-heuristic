@@ -15,18 +15,20 @@ gian chạy.
 | | 0/1 knapsack (1 ràng buộc) | MKP (5 ràng buộc) |
 |---|---|---|
 | Khoảng cách Greedy → tối ưu | 0.04–1.4% | 0.9–1.7% (greedy theo khóa LP) |
-| Giải chính xác | B&B: 0.2–2.2 ms | HiGHS: 0.56 s (n=50), 5.1 s (n=100) |
-| GNN tốt nhất so với khóa greedy | không hơn (DQN tốt nhất **trùng hệt** Greedy) | không hơn (so với greedy theo x_lp + dual) |
-| Tương quan hạng của mô hình với khóa greedy | ρ = 0.78–0.97 | ρ = 0.98 |
+| Giải chính xác | B&B: 0.2–2.6 ms (cross_scale); DP: 1.4 ms (Pisinger t5); GNN: 1.9–7.3 ms | HiGHS: 0.56 s (n=50), 5.1 s (n=100) |
+| GNN tốt nhất so với khóa greedy | không hơn ở n ≥ 100; REINFORCE hơn 0.5 điểm % ở n ≤ 50 (một seed) | không hơn (so với greedy theo x_lp + dual) |
+| Tương quan hạng của mô hình với khóa greedy | ρ = 0.78–0.97 (GNN, REINFORCE) | ρ = 0.98 |
 | Phần cải thiện thật đến từ | DP trên top-m item | core-ILP quanh điểm cắt greedy |
 
-**Kết luận.** Ở cả hai bài toán, mô hình học được hội tụ về khóa xếp hạng của
-greedy: v/w ở 0/1 KP, khóa LP (x_lp, dual efficiency) ở MKP khi mô hình được cho nghiệm LP. Phần cải thiện chất
-lượng đến từ bước tìm kiếm chính xác trên tập con, không đến từ GNN. Trên MKP,
+**Kết luận.** Ở cả hai bài toán, GNN xếp hạng item gần giống khóa của greedy: v/w ở 0/1 KP, khóa LP
+(x_lp, dual efficiency) ở MKP khi mô hình được cho nghiệm LP. Trên 0/1 KP, DQN sau khi train và S2V-DQN kém
+Greedy 5–18 điểm %. Phần lớn cải thiện chất lượng đến từ bước tìm kiếm chính xác trên tập con, không đến từ
+GNN; ở MKP, bước này cần một khóa đủ tốt để đặt cửa sổ, và khóa LP-dual (không cần học) là khóa tốt nhất đã thử. Trên MKP,
 core-ILP cổ điển (không cần học) đạt 0.9990–0.9993 trong khoảng 145–195 ms, vượt
-HiGHS mặc định dừng ở 200 ms (p < 1e-3). Ở cùng thời gian (12 ms tới 0.9 s, highspy một
+HiGHS mặc định dừng ở 200 ms (p < 1e-3). Trên dữ liệu tự sinh, ở cùng thời gian (12 ms tới 0.9 s, highspy một
 luồng ở cả hai phía, 3 lượt đo), nó thắng HiGHS có warm start, trừ cửa sổ 10 item ở n50
-(chênh lệch không có ý nghĩa, p = 0.06). Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed nhưng nhỏ: 0.02% (cửa sổ
+(chênh lệch không có ý nghĩa, p = 0.06). Trên OR-Library, phạm vi hẹp hơn: ở lớp 5.100 lợi thế chỉ chắc chắn ở
+khoảng 15–35 ms, còn ở 10.100 và 5.250 nó kéo dài tới vài giây. Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed nhưng nhỏ: 0.02% (cửa sổ
 20, chỉ n50) và 0.04–0.11% (cửa sổ 10) trên dữ liệu tự sinh với m = 5, tối đa 0.13% với m = 10 và 30. Trên 9 lớp
 OR-Library, không GNN nào hơn khóa LP có ý nghĩa sau Bonferroni; GNN không có LP features kém rõ ở hầu hết các lớp.
 
@@ -40,15 +42,18 @@ Báo cáo đầy đủ:
 
 | Solver | small (n 10–50) | n100 | n200 | thời gian ở n200 |
 |---|---|---|---|---|
-| DP | 1.0000 | 1.0000 | 1.0000 | 2246 ms |
-| **B&B** | **1.0000** | **1.0000** | **1.0000** | **2.2 ms** |
-| GNN+DP | 0.9995 | 0.9992 | 0.9995 | 24.9 ms |
-| GA | 0.9983 | 0.9980 | 0.9959 | 53.9 ms |
-| REINFORCE | 0.9937 | 0.9984 | 0.9991 | 4.8 ms |
-| Greedy | 0.9889 | 0.9986 | 0.9996 | 0.04 ms |
-| DQN (best ckpt) | 0.9889 | 0.9986 | 0.9996 | 57.6 ms |
-| GNN | 0.9850 | 0.9975 | 0.9989 | 6.3 ms |
-| S2V-DQN | 0.9385 | 0.8963 | 0.8957 | 169 ms |
+| DP | 1.0000 | 1.0000 | 1.0000 | 9.1 ms |
+| **B&B** | **1.0000** | **1.0000** | **1.0000** | **2.6 ms** |
+| GNN+DP | 0.9995 | 0.9992 | 0.9995 | 7.6 ms |
+| GA | 0.9983 | 0.9980 | 0.9959 | 53.9 ms † |
+| REINFORCE | 0.9937 | 0.9984 | 0.9991 | 4.8 ms † |
+| Greedy | 0.9889 | 0.9986 | 0.9996 | 0.10 ms |
+| DQN (`dqn_best.pt`, thực chất chưa train) | 0.9889 | 0.9986 | 0.9996 | 57.6 ms † |
+| DQN (sau 60k bước) | 0.8612 | 0.8890 | 0.8923 | — |
+| GNN | 0.9850 | 0.9975 | 0.9989 | 7.3 ms |
+| S2V-DQN | 0.9385 | 0.8963 | 0.8957 | 169 ms † |
+
+† Số của lần chạy đầu, không gồm dựng đồ thị, không ghi lại thiết bị. Các số còn lại đo cùng điều kiện: CPU, một luồng.
 
 </details>
 
@@ -64,7 +69,9 @@ Báo cáo đầy đủ:
 | HiGHS dừng ở 200 ms | 0.9983 | 0.9983 | 200 ms |
 | lpdual + core20 | 0.9990 | 0.9993 | 145–195 ms |
 | GNN + LP + core20 | 0.9993 | 0.9993 | 150–200 ms |
-| HiGHS chính xác | 1.0000 | 1.0000 | 0.56 s / 5.1 s |
+| HiGHS chính xác | 1.0000 | 1.0000 | 0.56 s / 5.1 s (median) |
+
+Thời gian HiGHS chính xác được ghi lúc sinh dữ liệu: scipy, số luồng mặc định, gap 1e-4, 4 tiến trình song song.
 
 </details>
 
@@ -129,15 +136,20 @@ train/val/test theo chỉ số file, để các tập không trùng instance.
 ### Huấn luyện
 
 ```bash
-python src/gnn/Run_train.py                    --config configs/gnn_supervised.yaml
-python src/rl/REINFORCE/Train_gnn_reinforce.py --config configs/reinforce.yaml
+# Config GNN mặc định trỏ tới dữ liệu Pisinger, nên truyền đường dẫn cross_scale
+python src/gnn/Run_train.py --config configs/gnn_supervised.yaml \
+    --generated_dir data/cross_scale/train_small --val_dir data/cross_scale/val_small \
+    --test_dir data/cross_scale/test_small --save_path results/GNN/gnn_best.pt
+python src/rl/REINFORCE/Train_gnn_reinforce.py --config configs/reinforce.yaml \
+    --hidden_dim 256 --num_layers 4 --pretrained results/GNN/gnn_best.pt
 python src/rl/DQN/train_dqn.py                 --config configs/dqn.yaml
 python src/rl/S2V_DQN/train_s2v_dqn.py         --config configs/s2v_dqn.yaml
 ```
 
 Mọi script nhận `--device auto|cpu|cuda`. Thứ tự ưu tiên: tham số CLI, rồi config
-YAML, rồi `auto`. Với DQN, hãy dùng `dqn_best.pt`, không dùng `dqn.pt` (mô hình
-xấu đi sau khoảng 5000 step).
+YAML, rồi `auto`. Với DQN, `dqn_best.pt` đã đo được lưu trước
+cập nhật gradient đầu tiên, nên nó là mạng khởi tạo ngẫu nhiên và trùng Greedy. Mô hình đã train là `dqn.pt`
+(xem `docs/negative_result.md` §4).
 
 ### Đánh giá
 
@@ -147,14 +159,20 @@ python src/scripts/Run_all_evaluations.py \
     --dataset_dir data/cross_scale/test_small \
     --model_path results/GNN/gnn_best.pt \
     --dqn_model results/DQN/dqn_best.pt \
-    --s2v_model results/S2V_DQN/s2v_dqn_best.pt \
-    --reinforce_model results/GNN_REINFORCE/gnn_reinforce.pt
+    --s2v_model results/S2V_DQN/s2v_dqn_full/s2v_dqn_full_best.pt --s2v_graph_type full \
+    --reinforce_model results/GNN_REINFORCE/gnn_reinforce_knn/gnn_reinforce_knn.pt
 # Tuỳ chọn: --skip bb ga | --only dp greedy gnn | --n 20 | --bb_timeout 30
 
 # Mô hình có thật sự khác Greedy không?
 python src/scripts/greedy_equivalence.py \
     --test_dirs data/cross_scale/test_small data/cross_scale/test_n100 \
     --models gnn=results/GNN/gnn_best.pt --top_m 30
+
+# Kiểm định từng cặp với Greedy, và DQN best có khác mạng khởi tạo không (đọc results/ đã lưu)
+python src/scripts/audit_kp01.py
+
+# Đo lại thời gian mọi phương pháp trong cùng điều kiện (CPU, một luồng), khoảng 3 phút
+python src/scripts/time_kp01.py
 
 # Biểu đồ và dashboard
 python src/scripts/plot_results.py --results_dir results/compare --out_dir plots/
@@ -179,7 +197,9 @@ src/
 │   ├── orlib.py      # khoá greedy trên OR-Library, so với Rezoug et al. (2022)
 │   ├── time_to_opt.py  # thời gian HiGHS tới tối ưu trên OR-Library, so với core-ILP
 │   ├── ablation.py     # core-ILP với điểm ngẫu nhiên, cửa sổ ngẫu nhiên
-│   └── gnn_orlib.py    # GNN có và không có LP features trên OR-Library, 5 seed
+│   ├── gnn_orlib.py    # GNN có và không có LP features trên OR-Library, 5 seed
+│   ├── check_labels.py # giải lại nhãn đã lưu với gap 0
+│   └── check_tables.py # đối chiếu mọi ô bảng trong docs/mkp_result.md với kết quả đã lưu
 ├── gnn/            # GNN có giám sát cho 0/1 KP (GIN + global context, đồ thị kNN/conflict)
 ├── rl/             # REINFORCE, DQN, S2V-DQN
 ├── solvers/        # DP, Greedy, GA, Branch & Bound
@@ -194,7 +214,8 @@ app.py              # Streamlit dashboard
 ## Chỉ số đánh giá
 
 - **ratio** = giá trị nghiệm / giá trị tối ưu (DP cho 0/1 KP, HiGHS cho MKP), lấy trung bình trên tập test.
-- **thời gian** trên mỗi instance, gồm cả thời gian chạy mô hình và decode.
+- **thời gian** trên mỗi instance, gồm cả thời gian chạy mô hình và decode. Các script đánh giá riêng của 0/1 KP không tính
+  dựng đồ thị; để so thời gian, dùng `src/scripts/time_kp01.py`.
 - **feasibility**: mọi solver trong repo đều trả nghiệm khả thi. Decode greedy và
   bước lấp dung lượng đảm bảo điều này.
 
@@ -205,5 +226,6 @@ app.py              # Streamlit dashboard
 | `FileNotFoundError: No instance_*.npz` | Sinh dữ liệu trước (xem mục Sinh dữ liệu) |
 | Feature dim mismatch | Xoá `processed_dataset.pt` cũ trong thư mục dữ liệu |
 | B&B chạy rất lâu | `--bb_timeout 30` hoặc `--skip bb` |
+| B&B không chứng minh được tối ưu (Pisinger) | Tăng `--bb_max_nodes` (mặc định 2 triệu; 68/200 instance chạm giới hạn này) |
 | `Torch not compiled with CUDA` | Dùng `--device cpu`, hoặc cài torch bản CUDA |
 | `ModuleNotFoundError: No module named 'src'` | Chạy lệnh từ thư mục gốc repo |

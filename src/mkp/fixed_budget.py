@@ -26,6 +26,19 @@ training seeds. Question: does the result hold for the training procedure, not o
   seeds, Bonferroni over the three classes (0.05/3 = 0.0167). The instance-level Wilcoxon of the first
   run is reported next to it. The five old models are not pooled with the new ones.
 
+Third run, m = 10 only, fixed on 2026-12-31 before its training and after seeing the first two runs.
+All models so far were trained on n = 50. Question: does the loss of gnn_lp come from that size?
+- models: ten training seeds, 0 to 9, trained on 1000 instances with n = 250 (generator seed 250,
+  validation seed 251, 200 instances), otherwise the same settings, no selection, none dropped;
+- labels: generate --core_labels, near-optimal and not proven, built from the lpdual order;
+- data: the three test sets of the second run, so that both training sizes share instances;
+- budget: 2 s, same loop; lpdual is run again next to the new models;
+- main test: as in the second run, gnn_lp trained on n = 250 against lpdual, t-test over the ten
+  seeds, threshold 0.05/3 = 0.0167;
+- second test: mean gap per seed, ten seeds trained on n = 250 against the ten seeds of the second run,
+  two-sided Welch t-test, same threshold. The two runs are separate, so the change of lpdual between them is
+  reported as the size of the run-to-run noise.
+
     python -m src.mkp.fixed_budget --data data/mkp/test_n100_m30 --budget 5 --out F \\
         --models gnn_lp_s0=results/MKP/gnn_lp_m30_s0.pt ...
     python -m src.mkp.fixed_budget --report F ...

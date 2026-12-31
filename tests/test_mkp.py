@@ -54,7 +54,7 @@ def test_generate_deterministic_per_seed():
 
 
 def test_generate_make_deterministic_and_roundtrip(tmp_path):
-    job = lambda d, idx: (idx, str(d), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, False)
+    job = lambda d, idx: (idx, str(d), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, False, False)
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     for idx in range(3):
@@ -73,9 +73,17 @@ def test_generate_make_deterministic_and_roundtrip(tmp_path):
 
 def test_generate_highspy_same_optimum(tmp_path):
     pytest.importorskip("highspy")
-    proven, _ = generate._make((1, str(tmp_path), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, True))
+    proven, _ = generate._make((1, str(tmp_path), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, True, False))
     W, v, c, x, opt = load_instance(tmp_path / "instance_0001.npz")
     assert proven and feasible(W, x, c) and v @ x == opt == brute_force(W, v, c)
+
+
+def test_core_labels_feasible_and_no_worse_than_core_ilp():
+    pytest.importorskip("highspy")
+    W, v, c = inst(60, 3, 0.5, 1)
+    x = generate.core_solution(W, v, c)
+    core = subset_ilp(lp_dual_key(W, v, c), W, v, c, top_m=30, core=True)
+    assert feasible(W, x, c) and v @ core <= v @ x <= solve_exact(W, v, c)[1]
 
 
 def test_save_load_roundtrip(tmp_path):
@@ -219,7 +227,7 @@ def test_featurize_and_forward_shapes(lp_feats):
 def _write_dir(d, count, n=12, m=3, seed=0):
     d.mkdir(parents=True)
     for idx in range(count):
-        generate._make((idx, str(d), n, m, [0.25, 0.5, 0.75], seed, 30.0, False))
+        generate._make((idx, str(d), n, m, [0.25, 0.5, 0.75], seed, 30.0, False, False))
     (d / "meta.json").write_text(json.dumps({"solve_time_median_s": 0.01, "unproven": 0}))
 
 

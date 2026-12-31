@@ -71,7 +71,8 @@ mạnh nhất không?
 11. **Với cùng một ngân sách cố định trên sáu bộ test mới (200 instance mỗi lớp), `gnn_lp` không hơn `lpdual` có ý nghĩa ở lớp nào** và kém có ý nghĩa ở
     hai lớp: n = 250 và 500 với m = 10 (0.017 và 0.011 điểm %). Ở m = 30 không lớp nào khác nhau có ý nghĩa sau Bonferroni. Thiết kế được cố định trước khi chạy (§2.13).
     Lặp lại với mười seed train mới và dữ liệu mới, `gnn_lp` kém có ý nghĩa ở cả ba lớp m = 10 (0.017–0.029 điểm %), kể cả khi lấy seed làm đơn vị (§2.14).
-    Train ở n = 250 thay vì n = 50 giảm 68–80% mức kém đó, nhưng `gnn_lp` vẫn kém có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm %) và không hơn ở lớp nào (§2.15).
+    Trong một lượt đo sau, mô hình train ở n = 250 với nhãn dựng từ thứ tự `lpdual` có mức kém nhỏ hơn 68–80% so với mô hình n = 50, nhưng vẫn kém có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm %).
+    Lượt đo trước đó, bị nhiễu một phần, không thấy khác biệt có ý nghĩa ở hai lớp này (§2.15).
 
 Kết luận: trên MKP, GNN hai phía có LP features học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không hơn chắc chắn khóa xếp hạng dựng thẳng từ chính thông
@@ -960,10 +961,11 @@ Bốn cột giữa so với `lpdual` trong cùng lượt; ba cột cuối so v�
 | n = 500, m = 10 | 3 | 6.4 | 7.0 | 9.7 | 6.6 | 6.9 |
 | n = 500, m = 10 | 4 | 4.2 | 4.2 | 4.2 | 4.3 | 4.3 |
 
-- Ở n = 100, máy chậm đi 7–9 lần trong ba phần năm sau của lượt 3. Gap của `lpdual` tăng từ 0.0573 lên 0.1453 trên cùng 200 instance. Hiệu +0.0211 vì vậy không phải bằng chứng cho `gnn_lp`.
-- Các đợt chậm kéo dài 1–3 s, nhiều khả năng đến từ máy chủ Windows: chúng làm chậm mọi tiến trình cùng lúc và xảy ra cả khi không có việc gì khác chạy trong WSL.
-- **Lượt 2 cũng bị nhiễu ở phần thứ ba của n = 500.** Bỏ các instance bị nhiễu (bước greedy chậm nhất của instance trên 3 lần trung vị; tính sau khi thấy số liệu) không đổi kết luận của §2.14:
+- Ở n = 100, bước greedy trong ba phần năm sau của lượt 3 chậm hơn lượt 2 khoảng 7–9 lần. Gap của `lpdual` tăng từ 0.0573 lên 0.1453 trên cùng 200 instance. Hiệu +0.0211 vì vậy không phải bằng chứng cho `gnn_lp`.
+- Quan sát khi tìm nguyên nhân, không lưu số liệu: các đợt chậm kéo dài 1–3 s, nhiều khả năng đến từ máy chủ Windows: chúng làm chậm mọi tiến trình cùng lúc và xảy ra cả khi không có việc gì khác chạy trong WSL.
+- **Lượt 2 cũng bị nhiễu ở phần thứ ba của n = 500.** Bỏ các instance bị nhiễu (bước greedy chậm nhất của instance trên 3 lần trung vị; tính sau khi thấy số liệu; 16, 38 và 65 instance ở n = 100, 250 và 500) không đổi kết luận của §2.14:
   hiệu là −0.031, −0.029 và −0.022 ở n = 100, 250 và 500, p qua seed đều dưới 3e-4.
+  Cách lọc này không phát hiện được một lượt bị nhiễu gần hết, như lượt 3 ở n = 100, vì khi đó chính trung vị cũng tăng.
 - Lượt 3 còn một điểm yếu trong thiết kế: `lpdual` chỉ được đo một lần và luôn chạy đầu tiên, còn t-test theo seed coi lần đo đó là chính xác.
 
 **Lượt 4.** Thiết kế được commit sau khi thấy lượt 3 và trước khi sinh dữ liệu của lượt 4 (5e5f956). Các điểm khác lượt 3:
@@ -973,7 +975,7 @@ Bốn cột giữa so với `lpdual` trong cùng lượt; ba cột cuối so v�
 - Mỗi lần chạy chỉ bắt đầu khi máy yên, và được chạy lại (tối đa năm lần thử) nếu ngay sau đó máy không yên. Quy tắc này giống nhau cho mọi khoá.
 - Kiểm định: Welch t-test trên gap trung bình của từng seed hoặc từng lần đo `lpdual`, ngưỡng 0.05/3 = 0.0167 cho mỗi phép so.
 
-Lượt này không có đợt chậm nào: thời gian bước greedy gần như không đổi ở cả ba lớp (bảng trên). Trong ngoặc là khoảng qua năm lần đo hoặc mười seed:
+Trong các lần chạy được giữ lại, thời gian bước greedy gần như không đổi ở cả ba lớp (bảng trên). Số lần chạy lại không được lưu, nhưng tổng thời gian đo (khoảng 127 phút, so với tối thiểu 125) cho thấy rất ít. Trong ngoặc là khoảng qua năm lần đo hoặc mười seed:
 
 | lớp | gap lpdual | gap gnn_lp n = 50 | gap gnn_lp n = 250 |
 |---|---|---|---|
@@ -981,7 +983,7 @@ Lượt này không có đợt chậm nào: thời gian bước greedy gần nh�
 | n = 250, m = 10 | 0.0406 (0.0401 / 0.0410) | 0.0767 (0.0539 / 0.0917) | 0.0523 (0.0455 / 0.0676) |
 | n = 500, m = 10 | 0.0271 (0.0270 / 0.0273) | 0.0467 (0.0382 / 0.0517) | 0.0320 (0.0271 / 0.0414) |
 
-Hiệu dương nghĩa là vế đầu tốt hơn. In đậm là có ý nghĩa sau Bonferroni. Hai cột cuối là kiểm định theo instance, để đối chiếu.
+Hiệu dương nghĩa là vế đầu tốt hơn. In đậm là có ý nghĩa sau Bonferroni. Khoảng tin cậy chỉ tính dao động qua seed và qua lần đo, với 200 instance cố định. Hai cột cuối là kiểm định theo instance, để đối chiếu.
 
 | phép so | lớp | hiệu | KTC 95%, cận dưới | KTC 95%, cận trên | p Welch | instance hơn/kém | p Wilcoxon |
 |---|---|---|---|---|---|---|---|
@@ -995,14 +997,19 @@ Hiệu dương nghĩa là vế đầu tốt hơn. In đậm là có ý nghĩa sa
 | n = 50 so với lpdual (lặp lại §2.14) | n = 250, m = 10 | **−0.0360** | −0.0430 | −0.0290 | 1e-6 | 42/151 | 7e-18 |
 | n = 50 so với lpdual (lặp lại §2.14) | n = 500, m = 10 | **−0.0196** | −0.0221 | −0.0171 | 3e-8 | 41/159 | 2e-18 |
 
-- **Train ở n = 250 xoá phần lớn mức kém, nhưng không đưa `gnn_lp` vượt `lpdual` ở lớp nào.** Nó vẫn kém có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm %).
-  Ở n = 100 hiệu là −0.0045, không có ý nghĩa; cận trên của khoảng tin cậy chỉ còn cho phép nó hơn 0.0009 điểm %.
-- **Mức kém giảm khoảng 80%, 68% và 75%** ở n = 100, 250 và 500 so với mô hình train ở n = 50.
+- **Mô hình train ở n = 250 kém ít hơn nhiều, nhưng không vượt `lpdual` ở lớp nào.** Nó vẫn kém có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm %).
+  Ở n = 100 hiệu là −0.0045, không có ý nghĩa.
+- **Tính cả dao động giữa các instance, chưa loại trừ được một lợi thế nhỏ ở n = 100.** Khoảng tin cậy 95% theo instance (thăm dò) là ±0.0111, ±0.0060 và ±0.0034 quanh hiệu ở n = 100, 250 và 500.
+  Ở n = 100, cận trên là +0.0066, lớn hơn nhiều so với +0.0009 trong bảng. Ở n = 250 và 500, khoảng vẫn nằm dưới 0.
+- **Mức kém giảm khoảng 80%, 68% và 75%** ở n = 100, 250 và 500 so với mô hình train ở n = 50. Đây là ước lượng điểm. Bootstrap theo instance và seed cho khoảng 56–81% ở n = 250 và 63–91% ở n = 500;
+  ở n = 100 tỉ lệ này gần như không xác định được (44–148%).
 - **Kết quả §2.14 được lặp lại** trên dữ liệu mới, với `lpdual` đo năm lần: mô hình n = 50 kém ở cả ba lớp.
-- **Lượt 3 và lượt 4 khác nhau ở phép so chính** với n = 250: +0.0018 (không có ý nghĩa) và −0.0116. Hai lượt dùng instance khác nhau, và lượt 3 chỉ đo `lpdual` một lần.
+- **Lượt 3 và lượt 4 khác nhau ở phép so chính** với n = 250: +0.0018 (không có ý nghĩa) và −0.0116. Năm lần đo `lpdual` ở lượt 4 chỉ lệch nhau 0.0009, nên việc đo một lần khó giải thích chênh lệch này;
+  khả năng cao hơn là do instance khác nhau, điều mà kiểm định theo seed không tính đến. Trung bình hai lượt với trọng số bằng nhau (tính sau) là −0.0049 (p qua seed 0.047) ở n = 250 và −0.0036 (p = 0.019) ở n = 500,
+  không qua ngưỡng 0.0167. Vậy "kém có ý nghĩa" ở hai lớp này chỉ dựa trên lượt 4.
   Phép so giữa hai cỡ train cùng chiều ở n = 250 và 500 trong cả hai lượt.
 
-Bảng dưới là phân tích thăm dò. "M = 30" là nghiệm tốt nhất sau cửa sổ đầu tiên, "s, M = 30" là thời điểm xong cửa sổ đó. Hiệu là so với `lpdual`.
+Bảng dưới là phân tích thăm dò. "M = 30" là nghiệm tốt nhất sau cửa sổ đầu tiên, "s, M = 30" là thời điểm xong cửa sổ đó hoặc bị ngân sách cắt. Hiệu là so với `lpdual`.
 
 | lớp | hiệu greedy, n = 50 | hiệu greedy, n = 250 | hiệu M = 30, n = 50 | hiệu M = 30, n = 250 | s M = 30, lpdual | s M = 30, n = 50 | s M = 30, n = 250 |
 |---|---|---|---|---|---|---|---|
@@ -1010,8 +1017,8 @@ Bảng dưới là phân tích thăm dò. "M = 30" là nghiệm tốt nhất sau
 | n = 250, m = 10 | +0.0160 | +0.0125 | −0.0528 | −0.0136 | 1.60 | 0.96 | 1.67 |
 | n = 500, m = 10 | −0.0022 | +0.0005 | −0.0310 | −0.0057 | 1.73 | 0.86 | 1.71 |
 
-- **Khác biệt giữa hai cỡ train nằm ở cửa sổ.** Greedy của hai nhóm gần bằng nhau. Cửa sổ của mô hình n = 250 mất thời gian giải gần như cửa sổ của `lpdual` và cho nghiệm gần bằng, còn cửa sổ của
-  phần lớn mô hình n = 50 giải xong nhanh hơn và cho nghiệm kém hơn, như ở §2.14.
+- **Khác biệt giữa hai cỡ train nằm ở cửa sổ.** Greedy của hai nhóm gần bằng nhau. Tỉ lệ cửa sổ đầu bị ngân sách 2 s cắt ở n = 100, 250 và 500 là 22%, 56% và 60% với mô hình n = 250,
+  gần với 18%, 47% và 61% của `lpdual`, còn mô hình n = 50 chỉ 9–11%. Cửa sổ của mô hình n = 50 giải xong nhanh hơn và cho nghiệm kém hơn, như ở §2.14.
 - **Greedy ratio trên val của mười mô hình n = 250** nằm trong 0.9951–0.9953. Số này đo trên val n = 250, nên không so được với 0.9797–0.9804 ở §2.14 (val n = 50).
 - **Giới hạn.** Hai nhóm khác nhau cả cỡ train lẫn nguồn nhãn: nhãn n = 50 là tối ưu đã chứng minh, nhãn n = 250 dựng từ thứ tự `lpdual`, nên có thể đẩy mô hình về phía cửa sổ của `lpdual`.
   Số item trong tập train cũng gấp 5 lần. Vì vậy chưa tách được phần nào do cỡ train. Mười seed dùng chung một tập train. Chỉ thử m = 10, một ngân sách và một lịch cửa sổ.
@@ -1020,7 +1027,7 @@ Bảng dưới là phân tích thăm dò. "M = 30" là nghiệm tốt nhất sau
 
 - **Có LP features, mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, và khi train đúng
   m, chất lượng của nó gần lpdual trên OR-Library: không khác có ý nghĩa ở m = 30, kém một chút ở m = 10 với
-  M = 20–30 khi so cùng cỡ cửa sổ; nếu lpdual bị cắt ở thời gian của `gnn_lp` (M = 30) thì không khác có ý nghĩa (§2.12). Khi hai bên có cùng ngân sách, nó vẫn kém ở m = 10 (§2.13–2.14), ít hơn nhiều khi train ở n = 250 (§2.15). Nó chỉ học lại cách dùng x_lp mà một khóa lexsort
+  M = 20–30 khi so cùng cỡ cửa sổ; nếu lpdual bị cắt ở thời gian của `gnn_lp` (M = 30) thì không khác có ý nghĩa (§2.12). Khi hai bên có cùng ngân sách, nó vẫn kém ở m = 10 (§2.13–2.14), ít hơn nhiều với mô hình train ở n = 250 (§2.15). Nó chỉ học lại cách dùng x_lp mà một khóa lexsort
   một dòng đã làm được. Không có LP features, mô hình hơn `scaled` nhưng không đạt tới khóa LP: cửa sổ của nó
   lệch dần khỏi cửa sổ lpdual khi n tăng.
 - **Lợi thế đo được rất nhỏ.** Ở greedy, GNN không hơn chắc chắn ở đâu: các p nhỏ nhất là 0.03 (n50, m = 10) và 0.008–0.009 (n = 100 và 250, m = 30, thăm dò, §2.13), đều chưa hiệu chỉnh. Dấu hiệu ở m = 30 lặp lại qua 5 seed và cần kiểm tra lại. Trong core-ILP, lợi thế trung bình

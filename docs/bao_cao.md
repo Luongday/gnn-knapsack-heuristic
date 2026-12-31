@@ -17,7 +17,7 @@ instance. Có ba kết quả chính:
    Khi khoá cổ điển chỉ được dùng thời gian của GNN (sáu lớp, cửa sổ 30 item), không lớp nào khác nhau có ý nghĩa sau Bonferroni. Khi nó được chạy hết cửa sổ,
    nó hơn GNN ở cả ba lớp m = 10. Trong một phép so có thiết kế cố định trước khi chạy (sau khi đã thấy kết quả OR-Library), với cùng một ngân sách thời gian trên sáu bộ test mới, GNN không hơn có ý nghĩa ở lớp nào và kém có ý nghĩa ở hai lớp
    (n = 250 và 500, m = 10). Lặp lại với mười seed train mới và dữ liệu mới, GNN kém ở cả ba lớp m = 10 (0.017–0.029 điểm phần trăm).
-   Train ở n = 250 thay vì n = 50 giảm 68–80% mức kém này, nhưng GNN vẫn kém có ý nghĩa ở n = 250 và 500 và không hơn ở lớp nào.
+   Trong một lượt đo sau, mô hình train ở n = 250 với nhãn dựng từ khoá LP có mức kém nhỏ hơn 68–80% so với mô hình n = 50, nhưng vẫn kém có ý nghĩa ở n = 250 và 500 và không hơn ở lớp nào.
 2. **Core-ILP cổ điển hơn HiGHS ở cùng thời gian trong phần lớn phạm vi đã đo.** Trên dữ liệu tự sinh, nó hơn ở 19/20 phép so,
    từ 12 ms tới 0.9 s. Trên OR-Library, phạm vi phụ thuộc lớp: chỉ khoảng 15–35 ms ở 5.100, nhưng tới vài giây ở 10.100 và 5.250.
 3. **Greedy Senju–Toyoda thuần có gap nhỏ hơn cả năm mô hình học của Rezoug và cộng sự (2022)** trên cả chín lớp OR-Library
@@ -298,7 +298,7 @@ nghĩa là `gnn_lp` tốt hơn. In đậm: có ý nghĩa sau Bonferroni (ngưỡ
 
 *Lệnh: `src.mkp.fixed_budget`. File: `results/MKP/fixed_budget_m10_run2.json`. Phụ lục B §2.14.*
 
-**Bảng 7d.** Mô hình train ở n = 250 và n = 50, mười seed mỗi loại, cùng ngân sách 2 s, trên 200 instance mới mỗi lớp. `lpdual` được đo năm lần. Hiệu dương nghĩa là vế đầu tốt hơn. In đậm: có ý nghĩa sau Bonferroni (Welch t-test, ngưỡng 0.0167).
+**Bảng 7d.** Mô hình train ở n = 250 và n = 50, mười seed mỗi loại, cùng ngân sách 2 s, trên 200 instance mới mỗi lớp. `lpdual` được đo năm lần. Hiệu dương nghĩa là vế đầu tốt hơn. In đậm: có ý nghĩa sau Bonferroni (Welch t-test, ngưỡng 0.0167). Khoảng tin cậy chỉ tính dao động qua seed và lần đo, với các instance cố định.
 
 <!-- source: docs/mkp_result.md ### 2.15 -->
 | phép so | lớp | hiệu | KTC 95%, cận dưới | KTC 95%, cận trên | p Welch | instance hơn/kém |
@@ -315,9 +315,10 @@ nghĩa là `gnn_lp` tốt hơn. In đậm: có ý nghĩa sau Bonferroni (ngưỡ
 
 *Lệnh: `src.mkp.fixed_budget --repeats 5`. File: `results/MKP/fixed_budget_m10_run4.json`. Phụ lục B §2.15.*
 
-- **Train ở n = 250 xoá phần lớn mức kém, không tạo ra lợi thế.** Mức kém giảm khoảng 80%, 68% và 75% ở n = 100, 250 và 500. Phần còn lại vẫn có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm).
+- **Mô hình train ở n = 250 kém ít hơn nhiều, nhưng không hơn `lpdual`.** Mức kém giảm khoảng 80%, 68% và 75% ở n = 100, 250 và 500. Phần còn lại vẫn có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm). Ở n = 100, khoảng tin cậy theo instance (±0.0111) chưa loại trừ một lợi thế nhỏ.
   Hai loại mô hình khác nhau cả cỡ train lẫn nguồn nhãn (nhãn n = 250 dựng từ thứ tự `lpdual`), nên chưa tách được phần nào do cỡ train.
-- **Một lượt đo trước đó bị nhiễu.** Lượt đầu với mô hình n = 250 bị máy làm chậm ở n = 100, nên phép so được đo lại với thiết kế mới, commit trước khi sinh dữ liệu mới. Kết quả của lượt bị nhiễu nằm ở Phụ lục B §2.15.
+- **Lượt đo trước đó cho kết quả khác.** Lượt đầu với cùng mười mô hình n = 250 không thấy khác biệt có ý nghĩa ở n = 250 (+0.0018, p = 0.44) và n = 500 (−0.0023, p = 0.11). Ở n = 100 hiệu nghiêng về GNN (+0.0211), nhưng máy bị chậm trong lớp đó.
+  Vì vậy phép so được đo lại với thiết kế mới, commit trước khi sinh dữ liệu mới. Kết luận "kém có ý nghĩa" dựa trên lượt sau (Phụ lục B §2.15).
 
 - **Kết quả ở m = 10 lặp lại với seed mới.** Lượt đầu, phần kém đến chủ yếu từ hai trong năm seed. Lượt hai, có thiết kế được commit trước khi train, cho `gnn_lp` kém ở cả ba lớp, kể cả n = 100 là lớp mà lượt đầu không thấy khác biệt.
   Mức kém nhỏ: 0.017–0.029 điểm. Phần kém nằm ở cửa sổ core-ILP, không ở greedy (thăm dò, Phụ lục B §2.14).

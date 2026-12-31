@@ -54,7 +54,7 @@ def test_generate_deterministic_per_seed():
 
 
 def test_generate_make_deterministic_and_roundtrip(tmp_path):
-    job = lambda d, idx: (idx, str(d), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, False)
+    job = lambda d, idx: (idx, str(d), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, False, False)
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     for idx in range(3):
@@ -73,9 +73,17 @@ def test_generate_make_deterministic_and_roundtrip(tmp_path):
 
 def test_generate_highspy_same_optimum(tmp_path):
     pytest.importorskip("highspy")
-    proven, _ = generate._make((1, str(tmp_path), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, True))
+    proven, _ = generate._make((1, str(tmp_path), 12, 3, [0.25, 0.5, 0.75], 0, 30.0, True, False))
     W, v, c, x, opt = load_instance(tmp_path / "instance_0001.npz")
     assert proven and feasible(W, x, c) and v @ x == opt == brute_force(W, v, c)
+
+
+def test_core_labels_feasible_and_no_worse_than_core_ilp():
+    pytest.importorskip("highspy")
+    W, v, c = inst(60, 3, 0.5, 1)
+    x = generate.core_solution(W, v, c)
+    core = subset_ilp(lp_dual_key(W, v, c), W, v, c, top_m=30, core=True)
+    assert feasible(W, x, c) and v @ core <= v @ x <= solve_exact(W, v, c)[1]
 
 
 def test_save_load_roundtrip(tmp_path):
@@ -219,7 +227,7 @@ def test_featurize_and_forward_shapes(lp_feats):
 def _write_dir(d, count, n=12, m=3, seed=0):
     d.mkdir(parents=True)
     for idx in range(count):
-        generate._make((idx, str(d), n, m, [0.25, 0.5, 0.75], seed, 30.0, False))
+        generate._make((idx, str(d), n, m, [0.25, 0.5, 0.75], seed, 30.0, False, False))
     (d / "meta.json").write_text(json.dumps({"solve_time_median_s": 0.01, "unproven": 0}))
 
 
@@ -518,3 +526,29 @@ def test_fixed_budget(capsys, monkeypatch):
     rows = [{"lpdual": [[0, 1.0, 90]], "gnn_lp_s0": [[0, 1.0, 99]], "gnn_lp_s1": [[0, 1.0, 97]]}] * 3
     d = fb.report("tests", rows, [100] * 3)
     assert d == pytest.approx([8.0] * 3) and "+8.0000" in capsys.readouterr().out
+    # second run on the same instances: gaps 5 and 7 against 1 and 3, and lpdual is 2 points worse
+    old = [{"lpdual": [[0, 1.0, 88]], "gnn_lp_s2": [[0, 1.0, 95]], "gnn_lp_s3": [[0, 1.0, 93]]}] * 3
+    a, b, change, p = fb.compare("tests", rows, old, [100] * 3)
+    assert a == pytest.approx([1, 3]) and b == pytest.approx([5, 7]) and change == pytest.approx(2)
+    assert p == pytest.approx(0.1056, abs=1e-3)  # t = 4 / sqrt(2), 2 degrees of freedom
+
+    # fourth run: wait for a calm machine, repeated lpdual, random order, tests between groups
+    monkeypatch.setattr(fb, "FASTEST", {})
+    fb.calm(*insts[0])
+    assert 0 < fb.FASTEST[insts[0][0].shape] < 1
+    fb.FASTEST[insts[0][0].shape] = 1e-9  # never calm: all tries are used and the last one counts
+    runs = []
+    monkeypatch.setattr(fb, "anytime", lambda *a: runs.append(a) or len(runs))
+    assert not fb.calm(*insts[0]) and fb.calm_anytime(lp_dual_key, insts[0], 1.0, tries=3, patience=0) == 3
+    monkeypatch.undo()
+    monkeypatch.setattr(fb, "FASTEST", {})
+    monkeypatch.setattr(fb, "MODELS", {f"gnn_lp_s{k}": (gnn.MKPGNN(2, 2, 8, 1).eval(), True) for k in (0, 1)})
+    r = fb.run_instance(insts[0], budget=1.0, repeats=3)
+    assert list(r) == ["lpdual_r0", "lpdual_r1", "lpdual_r2", "gnn_lp_s0", "gnn_lp_s1"]
+    assert r["lpdual_r0"][-1][2] == r["lpdual_r2"][-1][2] == brute_force(*insts[0])
+    row = {k: [[0, 1.0, x]] for k, x in {"lpdual_r0": 98, "lpdual_r1": 96, "gnn_lp_n50_s0": 95, "gnn_lp_n50_s1": 93,
+                                         "gnn_lp_n250_s0": 99, "gnn_lp_n250_s1": 97}.items()}
+    out = fb.report_groups("tests", [row] * 5, [100] * 5)
+    assert {k: round(x[0], 6) for k, x in out.items()} == {("gnn_lp_n250", "gnn_lp_n50"): 4, ("gnn_lp_n250", "lpdual"): 1,
+                                                           ("gnn_lp_n50", "lpdual"): -3}
+    assert out["gnn_lp_n250", "gnn_lp_n50"][1] == pytest.approx(0.1056, abs=1e-3)

@@ -1,4 +1,4 @@
-"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.14) from saved results.
+"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.15) from saved results.
 
 Not recomputed: numbers quoted from Rezoug et al. and the exact-solver row of section 2.
 
@@ -9,15 +9,17 @@ and exits with status 1 if there are any. Reads only, takes under a minute:
     .venv/bin/python -m src.mkp.check_tables
 """
 
+import contextlib
 import json
 import re
 import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import spearmanr, t as student, ttest_1samp, wilcoxon
+from scipy.stats import spearmanr, t as student, ttest_1samp, ttest_ind, wilcoxon
 
 from src.mkp.ablation import load
+from src.mkp.fixed_budget import compare, group_gaps
 from src.mkp.gnn_orlib import seen
 from src.mkp.orlib import read_results
 
@@ -167,6 +169,14 @@ def check_2_to_2_7():
         chk(f'§2.5 {r[:2]} min', lo, min(ds))
         chk(f'§2.5 {r[:2]} max', hi, max(ds))
         chk(f'§2.5 {r[:2]} sig', r[4].split('/')[0], sum((x < 0.05 for x in p)))
+    for r in tables(section('### 2.5'))[1][1:]:
+        nn, proc, base = r[:3]
+        src = S[10 if proc == 'greedy' else int(proc[4:])][D[nn]]['per_instance']
+        suffix, b = ('', 'greedy_' + base) if proc == 'greedy' else ('+' + proc, f'{base}+{proc}')
+        g = np.mean([src[f'gnn_lp_s{s}{suffix}'] for s in range(5)], axis=0)
+        d = np.round(g - src[b], 9)
+        for c, x in zip(r[3:], (d.mean(), 100 * (d > 0).mean(), 100 * (d < 0).mean(), W(g, src[b]))):
+            chk(f'§2.5b {r[:3]}', c, x)
     A = {nn: J(f'anytime_{nn}.json')[D[nn]] for nn in D}
     for r in tables(section('### 2.6'))[0][1:]:
         s = A[r[0]]
@@ -403,6 +413,10 @@ def check_2_12(bk):
         d = a - gap[0]
         for x, y in zip(r[1:], (sec[0].mean(), full[:, 0].mean(), gap[0].mean(), a.mean(), d.mean(), W(d, 0 * d)), strict=True):
             chk(f'2.12 uncapped {r[0]}', x, y)
+    for r in T[-1][1:]:
+        for c, cell in zip(T[-1][0][1:], r[1:]):
+            rows = J(f'gnn_orlib_matched_m{c[:2]}.json')[c]
+            chk(f'2.12 overlap {c} {r[0]}', cell, 100 * np.mean([x[f'gnn_lp_s{s}'][f'overlap{r[0]}'] for x in rows for s in range(5)]))
 
 
 def check_2_13():
@@ -437,6 +451,66 @@ def check_2_13():
             chk(f'2.14 exploratory {r[0]}', x, y)
 
 
+def check_2_15():
+    """Models trained on n = 250: the third run (test2) and the fourth (test3, lpdual timed five times)."""
+    runs = {i: J(f'fixed_budget_m10_run{i}.json') for i in (2, 3, 4)}
+    third, speed, gaps, tests, first = tables(section('### 2.15'))
+
+    def data(i, label):
+        size = re.findall(r'\d+', label)[0]
+        name = f'data/mkp/test{2 if i < 4 else 3}_n{size}_m10'
+        return name, runs[i][name], load(name)[1]
+
+    for r in third[1:]:
+        gap, _ = fixed_budget(runs[3], r[0], 'test2')
+        d = (gap[0] - gap[1:])[..., 2].mean(1)
+        half = student.ppf(0.975, len(d) - 1) * d.std(ddof=1) / len(d) ** 0.5
+        name, rows, best = data(3, r[0])
+        with contextlib.redirect_stdout(None):
+            a, b, _, p = compare(name, rows, runs[2][name], best)
+        opt = np.maximum(best, [max(s[-1][2] for q in pair for s in q.values())
+                                for pair in zip(rows, runs[2][name], strict=True)])
+        lp = [100 * (1 - np.array([q['lpdual'][-1][2] for q in runs[i][name]]) / opt).mean() for i in (2, 3)]
+        for x, y in zip([*r[1:4], r[4].strip('±'), *r[5:8], *r[8].split(' / ')],
+                        (gap[0, :, 2].mean(), gap[1:, :, 2].mean(), d.mean(), half, ttest_1samp(d, 0).pvalue,
+                         b.mean() - a.mean(), p, *lp), strict=True):
+            chk(f'2.15 third run {r[0]}', x, y)
+
+    for r in speed[1:]:
+        rows = data(int(r[1]), r[0])[1]
+        ms = 1000 * np.array([np.median([q[s][0][1] for s in q if s.startswith('lpdual')]) for q in rows])
+        for x, y in zip(r[2:], np.array_split(ms, 5), strict=True):
+            chk(f'2.15 greedy step {r[0]} run {r[1]}', x, np.median(y))
+
+    G = {}
+    for r, r2 in zip(gaps[1:], first[1:], strict=True):
+        assert r[0] == r2[0]
+        _, rows, best = data(4, r[0])
+        g = G[r[0]] = group_gaps(rows, best)
+        keys = 'lpdual', 'gnn_lp_n50', 'gnn_lp_n250'
+        for x, k in zip(r[1:], keys, strict=True):
+            m = g[k].mean(1)
+            for u, v in zip(re.findall(r'[\d.]+', x), (m.mean(), m.min(), m.max()), strict=True):
+                chk(f'2.15 gap {r[0]} {k}', u, v)
+        opt = np.array([max(b, *(s[-1][2] for s in q.values())) for q, b in zip(rows, best, strict=True)])
+        # {group: mean over seeds and instances of (gap, seconds)} after greedy (step 0) and the first window (step 1)
+        at = {(k, i): np.mean([[(100 * (1 - q[s][i][2] / o), q[s][i][1]) for q, o in zip(rows, opt)]
+                               for s in rows[0] if re.sub(r'_[rs]\d+$', '', s) == k], axis=(0, 1)) for k in keys for i in (0, 1)}
+        for x, y in zip(r2[1:], [at['lpdual', i][0] - at[k, i][0] for i in (0, 1) for k in keys[1:]]
+                        + [at[k, 1][1] for k in keys], strict=True):
+            chk(f'2.15 exploratory {r[0]}', x, y)
+
+    names = {'n = 250 so với lpdual (chính)': ('gnn_lp_n250', 'lpdual'), 'n = 250 so với n = 50': ('gnn_lp_n250', 'gnn_lp_n50'),
+             'n = 50 so với lpdual (lặp lại §2.14)': ('gnn_lp_n50', 'lpdual')}
+    for r in tests[1:]:
+        a, b = (G[r[1]][k] for k in names[r[0]])
+        d = np.round(b.mean(0) - a.mean(0), 9)
+        w = ttest_ind(b.mean(1), a.mean(1), equal_var=False)
+        for x, y in zip([*r[2:6], *r[6].split('/'), r[7]],
+                        (d.mean(), *w.confidence_interval(), w.pvalue, (d > 0).sum(), (d < 0).sum(), W(d, 0 * d)), strict=True):
+            chk(f'2.15 {r[0]} {r[1]}', x, y)
+
+
 def fixed_budget(D, label, prefix):
     """gap[key, instance, step] and steps[key, instance, step, (window, seconds, value)]; lpdual is key 0,
     the steps are greedy, first window and end."""
@@ -464,6 +538,7 @@ if __name__ == '__main__':
     check_2_11(best)
     check_2_12(best)
     check_2_13()
+    check_2_15()
     print(f'{n[0]} cells checked, {n[1]} mismatches')
     rows, errors = check_main_report()
     print(*[f'MISMATCH docs/bao_cao.md {e}' for e in errors], sep='\n', end='\n' if errors else '')

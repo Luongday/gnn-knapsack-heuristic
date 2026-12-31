@@ -33,7 +33,8 @@ khoảng 15–35 ms, còn ở 10.100 và 5.250 nó kéo dài tới vài giây. L
 OR-Library, không GNN nào hơn khóa LP có ý nghĩa sau Bonferroni; GNN không có LP features kém rõ ở hầu hết các lớp.
 Với cùng một ngân sách thời gian trên sáu bộ test mới (n = 100–500, m = 10 và 30, 200 instance mỗi bộ), GNN có LP features không hơn khóa LP
 có ý nghĩa ở lớp nào và kém có ý nghĩa ở hai lớp (n = 250 và 500, m = 10). Lặp lại với 10 seed train mới, nó kém ở cả ba lớp m = 10
-(0.017–0.029 điểm %).
+(0.017–0.029 điểm %). Trong một lượt đo sau, mô hình train ở n = 250 với nhãn dựng từ khoá LP có mức kém nhỏ hơn 68–80% so với mô hình n = 50,
+nhưng vẫn kém có ý nghĩa ở n = 250 và 500.
 
 Báo cáo đầy đủ:
 

@@ -212,8 +212,8 @@ Trên mỗi tập, có ít nhất một solver chính xác nhanh hơn GNN: B&B t
 *Lệnh: `src.mkp.evaluate`. File: `results/MKP/eval_v2_m20.json`, `eval_v2_m30.json`. Phụ lục B §2. Dòng exact là trung vị thời gian lúc sinh dữ liệu
 (gap 1e-4, 4 tiến trình song song); các dòng khác là trung bình.*
 
-Khoá cổ điển nào được chọn làm baseline quyết định kết luận. So với `greedy_dual`, `gnn_lp` có vẻ hơn 0.12–0.17%. So với `greedy_lpdual`, lợi thế đó biến mất
-(p = 0.25 và 0.27). Bản đầu của nghiên cứu này đã kết luận sai vì dùng baseline yếu hơn (Phụ lục B §2.1).
+Khoá cổ điển nào được chọn làm baseline đổi chiều của chênh lệch. Lấy trung bình 5 seed, greedy theo `gnn_lp` hơn `greedy_dual` 0.19 điểm % ở n = 50 và 0.11 ở n = 100
+(p = 0.20 và 0.07), nhưng kém `greedy_lpdual` 0.06 và 0.03 (p = 0.17 và 0.01). Bản đầu của nghiên cứu này đã kết luận sai vì dùng baseline yếu hơn (Phụ lục B §2.1).
 
 **Bảng 5.** Gap trung bình (%) trên OR-Library.
 

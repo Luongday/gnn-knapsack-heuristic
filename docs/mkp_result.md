@@ -252,6 +252,28 @@ lượt 1 của §2.7 (highspy). Chênh lệch là gnn_lp trừ lpdual, cùng th
 - Các seed dùng chung tập test, nên p của 5 seed không độc lập; không gộp chúng thành
   một p.
 
+**Trung bình 5 seed so với hai baseline (thêm 2026-12-31, sau khi thấy các số trên, không hiệu chỉnh).** Lấy trung bình ratio qua 5 seed
+cho từng instance rồi mới chạy Wilcoxon, như ở §2.12. Đơn vị là instance.
+
+| Tập | Thủ tục | Baseline | chênh trung bình | thắng | thua | Wilcoxon p |
+|---|---|---|---|---|---|---|
+| n50 | greedy | dual | +0.00189 | 31.5% | 37.0% | 0.20 |
+| n100 | greedy | dual | +0.00110 | 37.0% | 35.5% | 0.07 |
+| n50 | greedy | lpdual | −0.00062 | 20.0% | 31.5% | 0.17 |
+| n100 | greedy | lpdual | −0.00032 | 18.0% | 31.5% | 0.01 |
+| n50 | core10 | lpdual | +0.00110 | 46.0% | 26.5% | 7e-4 |
+| n100 | core10 | lpdual | +0.00039 | 44.5% | 36.0% | 0.03 |
+| n50 | core15 | lpdual | +0.00030 | 34.0% | 26.0% | 0.06 |
+| n100 | core15 | lpdual | +0.00009 | 40.5% | 41.5% | 0.7 |
+| n50 | core20 | lpdual | +0.00023 | 19.0% | 17.0% | 0.1 |
+| n100 | core20 | lpdual | −0.00004 | 32.5% | 43.0% | 0.2 |
+| n50 | core30 | lpdual | +0.00005 | 5.0% | 4.0% | 0.3 |
+| n100 | core30 | lpdual | −0.00002 | 16.0% | 21.0% | 0.9 |
+
+- Ở greedy, chênh so với `dual` dương ở cả 5 seed và cả hai tập, nhưng trung bình 5 seed không đạt p < 0.05 ở tập nào. So với `lpdual`, chênh đổi
+  dấu: âm ở cả 5 seed và cả hai tập, p = 0.01 ở n100. Vậy baseline đổi chiều của chênh lệch, không phải biến một kết quả có ý nghĩa thành không có ý nghĩa.
+- Trong core-ILP, chỉ M = 10 có p < 0.05 ở phép kiểm định này. Ở n50/core20, 4/5 seed có p < 0.05 nhưng trung bình 5 seed thì không (p = 0.1).
+
 ### 2.6 Đường ratio–thời gian, HiGHS qua scipy
 
 `src/mkp/anytime.py` chạy, trên từng instance:
@@ -799,6 +821,16 @@ Lưu ý khi đọc số:
   chênh lệch ở M = 30 đổi lấy thời gian. Ở 10.250 và 10.500 với M = 30, `gnn_lp` chỉ dùng khoảng một nửa thời gian
   của lpdual (1.6 so với 3.1 s, 1.8 so với 3.6 s). Khi lpdual bị cắt ở thời gian của `gnn_lp`, phần kém đó gần như không còn; chiều ngược lại chưa được đo.
 - Chỉ thử một kiến trúc, train ở n = 50 với 1000 instance. Kết quả không nói gì về mô hình train ở n lớn.
+
+**Cửa sổ của hai khoá trùng nhau bao nhiêu.** Phần trăm item chung giữa cửa sổ của `gnn_lp` (train đúng m) và của `lpdual`, trung bình qua 5 seed và 30 instance:
+
+| M | 10.100 | 10.250 | 10.500 | 30.100 | 30.250 | 30.500 |
+|---|---|---|---|---|---|---|
+| 10 | 76 | 73 | 77 | 71 | 74 | 73 |
+| 20 | 77 | 68 | 61 | 78 | 78 | 81 |
+| 30 | 80 | 70 | 62 | 79 | 73 | 75 |
+
+Hai khoá cho greedy gần bằng nhau, nhưng 19–39% số item trong cửa sổ khác nhau. Vậy không thể nói hai khoá cho gần cùng một thứ tự quanh cửa sổ.
 
 ### 2.13 Cùng một ngân sách cố định, sáu bộ test mới
 

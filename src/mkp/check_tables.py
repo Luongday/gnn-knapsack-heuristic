@@ -167,6 +167,14 @@ def check_2_to_2_7():
         chk(f'§2.5 {r[:2]} min', lo, min(ds))
         chk(f'§2.5 {r[:2]} max', hi, max(ds))
         chk(f'§2.5 {r[:2]} sig', r[4].split('/')[0], sum((x < 0.05 for x in p)))
+    for r in tables(section('### 2.5'))[1][1:]:
+        nn, proc, base = r[:3]
+        src = S[10 if proc == 'greedy' else int(proc[4:])][D[nn]]['per_instance']
+        suffix, b = ('', 'greedy_' + base) if proc == 'greedy' else ('+' + proc, f'{base}+{proc}')
+        g = np.mean([src[f'gnn_lp_s{s}{suffix}'] for s in range(5)], axis=0)
+        d = np.round(g - src[b], 9)
+        for c, x in zip(r[3:], (d.mean(), 100 * (d > 0).mean(), 100 * (d < 0).mean(), W(g, src[b]))):
+            chk(f'§2.5b {r[:3]}', c, x)
     A = {nn: J(f'anytime_{nn}.json')[D[nn]] for nn in D}
     for r in tables(section('### 2.6'))[0][1:]:
         s = A[r[0]]
@@ -403,6 +411,10 @@ def check_2_12(bk):
         d = a - gap[0]
         for x, y in zip(r[1:], (sec[0].mean(), full[:, 0].mean(), gap[0].mean(), a.mean(), d.mean(), W(d, 0 * d)), strict=True):
             chk(f'2.12 uncapped {r[0]}', x, y)
+    for r in T[-1][1:]:
+        for c, cell in zip(T[-1][0][1:], r[1:]):
+            rows = J(f'gnn_orlib_matched_m{c[:2]}.json')[c]
+            chk(f'2.12 overlap {c} {r[0]}', cell, 100 * np.mean([x[f'gnn_lp_s{s}'][f'overlap{r[0]}'] for x in rows for s in range(5)]))
 
 
 def check_2_13():

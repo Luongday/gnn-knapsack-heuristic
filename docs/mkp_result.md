@@ -66,8 +66,8 @@ mạnh nhất không?
     GNN có LP features kém rõ khi m lúc chạy khác lúc train. Khi train đúng m, nó không khác lpdual có ý nghĩa
     ở m = 30; ở m = 10 nó kém hơn khi M = 20–30. GNN không có LP features kém rõ ở hầu hết các lớp. Trên dữ liệu
     cùng phân phối (n = 50, m = 10 và 30), GNN có LP features hơn 0.10–0.13 điểm % ở 2/4 ô core-ILP (§2.12).
-    Các kết quả này so ở cùng cỡ cửa sổ. Ở cùng thời gian với M = 30, `gnn_lp` train đúng m không khác `lpdual` có ý nghĩa
-    sau Bonferroni ở cả sáu lớp m = 10 và 30. Phần kém ở m = 10 không còn (§2.12).
+    Các kết quả này so ở cùng cỡ cửa sổ. Với M = 30, khi `lpdual` chỉ được dùng thời gian của `gnn_lp` train đúng m, không lớp nào
+    trong sáu lớp m = 10 và 30 khác nhau có ý nghĩa sau Bonferroni. Khi `lpdual` được chạy hết cửa sổ, nó vẫn hơn ở cả ba lớp m = 10 (§2.12).
 
 Kết luận: trên MKP, GNN hai phía có LP features học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không hơn chắc chắn khóa xếp hạng dựng thẳng từ chính thông
@@ -740,10 +740,10 @@ phải phép so chọn trước.
   ở trên. Vì vậy số liệu không loại trừ một lợi thế nhỏ ở n = 100. Ở n = 500, khoảng này chỉ còn ±0.015–0.05 với
   M = 10 và khoảng ±0.01–0.02 với M = 20–30.
 
-**Ở cùng thời gian, `gnn_lp` và lpdual không khác nhau có ý nghĩa sau Bonferroni ở lớp nào (đo 2026-12-31).** M = 30, `gnn_lp`
+**Khi lpdual bị giới hạn bằng thời gian của `gnn_lp`, không lớp nào khác nhau có ý nghĩa sau Bonferroni (đo 2026-12-31).** M = 30, `gnn_lp`
 train đúng m, sáu lớp m = 10 và 30, 4 tiến trình song song. Với mỗi instance và mỗi seed, `gnn_lp` chạy trước, rồi `lpdual` chạy với giới hạn bằng
 thời gian `gnn_lp` vừa dùng. Thời gian của cả hai phía gồm LP, và gồm mạng ở phía `gnn_lp`. Sáu phép so, một phép mỗi lớp trên trung bình 5 seed,
-được chọn trước khi đo; ngưỡng Bonferroni là 0.05/6 = 0.0083.
+được chọn trước lượt đo này, nhưng sau khi đã thấy kết quả cùng M trên chính các instance đó; ngưỡng Bonferroni là 0.05/6 = 0.0083.
 
 `lpdual` giữ M = 30 nên có thể giải xong sớm và bỏ phí thời gian: việc này xảy ra ở 18–55% lượt chạy tuỳ lớp. Vì vậy bản `lpdual+` được thêm
 **sau khi thấy kết quả**: nó dùng thời gian còn lại cho cửa sổ 40, 50, … và giữ nghiệm tốt nhất, kể cả nghiệm greedy. Hiệu là gap của
@@ -760,11 +760,27 @@ lpdual trừ gap của `gnn_lp` (điểm %), dương nghĩa là `gnn_lp` tốt h
 | gộp m = 10 | 2.11 | 1.74 | 0.084 | 0.083 | −0.001 | 0.5 | 0.080 | −0.005 | 0.9 |
 | gộp m = 30 | 4.83 | 3.96 | 0.120 | 0.141 | +0.021 | 0.001 | 0.132 | +0.013 | 0.01 |
 
-- **Phần kém của `gnn_lp` ở m = 10, M = 30 là do thời gian.** Khi được chạy tới 10 s, lpdual hơn rõ ở 10.250 và 10.500, nhưng nó dùng gần gấp đôi
-  thời gian (3.7 so với 2.0 s, 4.8 so với 2.5 s trong lượt đo này). Ở cùng thời gian, hiệu chỉ còn khoảng 0.001–0.003 điểm %.
+Phép đo trên chỉ có một chiều: `gnn_lp` luôn được dừng tự nhiên, còn lpdual bị cắt giữa chừng ở 45–82% lượt chạy. Chiều ngược lại (giới hạn `gnn_lp`
+bằng thời gian của lpdual) chưa được đo. Bảng dưới so hai bên khi không bên nào bị cắt (chỉ có giới hạn 10 s), lấy từ cùng lượt đo. Giới hạn thêm `gnn_lp` thì gần như chỉ
+làm nó kém đi, nên đây gần như là trường hợp tốt nhất của `gnn_lp` với M = 30. Các phép so này được nghĩ ra sau khi thấy số liệu.
+
+| lớp | s, gnn_lp | s, lpdual không bị cắt | gap gnn_lp | gap lpdual không bị cắt | hiệu | p |
+|---|---|---|---|---|---|---|
+| 10.100 | 1.82 | 1.90 | 0.112 | 0.066 | −0.046 | 0.003 |
+| 10.250 | 2.02 | 3.72 | 0.087 | 0.042 | −0.046 | 9e-6 |
+| 10.500 | 2.49 | 4.76 | 0.054 | 0.031 | −0.023 | 0.001 |
+| 30.100 | 4.25 | 4.26 | 0.156 | 0.189 | +0.033 | 0.5 |
+| 30.250 | 4.81 | 4.93 | 0.139 | 0.116 | −0.023 | 0.8 |
+| 30.500 | 5.43 | 5.87 | 0.064 | 0.070 | +0.006 | 0.1 |
+
+- **Ở m = 10, kết luận phụ thuộc bên nào bị giới hạn.** Cửa sổ của `gnn_lp` giải xong nhanh hơn nhưng chứa nghiệm kém hơn. lpdual cần thêm thời gian
+  để có lợi thế: bị cắt ở thời gian của `gnn_lp`, hiệu chỉ còn 0.001–0.003 điểm % ở 10.250 và 10.500; chạy hết cửa sổ, nó hơn ở cả ba lớp. Ở 10.100 thời gian trung bình hai bên
+  gần bằng nhau. Ở 10.250 và 10.500, lpdual dùng gần gấp đôi thời gian, và `gnn_lp` chưa được thử với cửa sổ lớn hơn trong thời gian đó.
 - **Ở m = 30 có dấu hiệu yếu nghiêng về `gnn_lp`, chưa đủ để kết luận.** Hai lớp có p < 0.05 khi chưa hiệu chỉnh, và không lớp nào qua ngưỡng.
-  Hai dòng gộp được tính sau khi thấy số liệu, nên p của chúng chỉ để tham khảo. Với m = 30, hiệu gộp là 0.021 điểm % và giảm còn 0.013 khi
-  lpdual dùng hết thời gian. Muốn xác nhận cần bộ test mới.
+  Hai dòng gộp được tính sau khi thấy số liệu, nên p của chúng chỉ để tham khảo. Với m = 30, hiệu gộp là 0.021 điểm % và giảm còn 0.013 với
+  `lpdual+`; ở 30.100 phần lớn mức giảm đến từ việc giữ nghiệm greedy (0.059 còn 0.045), không phải từ cửa sổ lớn hơn. Khi lpdual không bị cắt, dấu hiệu này không còn
+  (p = 0.1–0.8). Muốn kết luận cần bộ test mới và một ngân sách chung cho cả hai bên.
+- **Đây không phải bằng chứng hai bên bằng nhau.** Khoảng tin cậy 95% của hiệu ở bảng cùng thời gian là ±0.043 ở 10.100, ±0.060 ở 30.100 và ±0.041 ở 30.250.
 - Có 7/900 lượt lpdual bị cắt khi nghiệm còn kém greedy của chính khoá đó. `lpdual+` không có lỗi này.
 - `lpdual+` được đo sau lượt chính, dùng lại thời gian đã lưu. Mốc của bảng này gồm cả các nghiệm mới, nên có thể lệch vài phần nghìn điểm %
   so với các bảng trên. Mỗi cấu hình chỉ đo một lượt.
@@ -777,14 +793,14 @@ Lưu ý khi đọc số:
   hơi cao hơn mức thật.
 - So cùng M không phải cùng thời gian. Cửa sổ của GNN thường giải nhanh hơn cửa sổ của lpdual, nên một phần
   chênh lệch ở M = 30 đổi lấy thời gian. Ở 10.250 và 10.500 với M = 30, `gnn_lp` chỉ dùng khoảng một nửa thời gian
-  của lpdual (1.6 so với 3.1 s, 1.8 so với 3.6 s). Bảng cùng thời gian ở trên cho thấy phần kém đó mất đi khi hai bên có cùng thời gian.
+  của lpdual (1.6 so với 3.1 s, 1.8 so với 3.6 s). Khi lpdual bị cắt ở thời gian của `gnn_lp`, phần kém đó gần như không còn; chiều ngược lại chưa được đo.
 - Chỉ thử một kiến trúc, train ở n = 50 với 1000 instance. Kết quả không nói gì về mô hình train ở n lớn.
 
 ## 3. Diễn giải
 
 - **Có LP features, mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, và khi train đúng
   m, chất lượng của nó gần lpdual trên OR-Library: không khác có ý nghĩa ở m = 30, kém một chút ở m = 10 với
-  M = 20–30 khi so cùng cỡ cửa sổ; ở cùng thời gian với M = 30 thì không khác có ý nghĩa (§2.12). Nó chỉ học lại cách dùng x_lp mà một khóa lexsort
+  M = 20–30 khi so cùng cỡ cửa sổ; nếu lpdual bị cắt ở thời gian của `gnn_lp` (M = 30) thì không khác có ý nghĩa (§2.12). Nó chỉ học lại cách dùng x_lp mà một khóa lexsort
   một dòng đã làm được. Không có LP features, mô hình hơn `scaled` nhưng không đạt tới khóa LP: cửa sổ của nó
   lệch dần khỏi cửa sổ lpdual khi n tăng.
 - **Lợi thế đo được rất nhỏ.** Ở greedy, GNN không hơn chắc chắn ở đâu (tốt nhất: p = 0.03 ở n50, m = 10, chưa hiệu chỉnh). Trong core-ILP, lợi thế trung bình

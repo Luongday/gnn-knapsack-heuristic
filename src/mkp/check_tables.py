@@ -396,6 +396,13 @@ def check_2_12(bk):
             chk(f'2.12 equal time {r[0]}', x, y)
         if len(cs) == 1:
             chk(f'2.12 equal time {r[0]} not significant', '0', min(W(d, 0 * d), W(d2, 0 * d2)) < 0.05 / 6)
+    for r in T[5][1:]:  # same run, lpdual not capped at the time of gnn_lp
+        full = np.array([x['lpdual']['30'] for x in D[r[0]]])
+        sec, gap = E[r[0]]
+        a = 100 * (1 - full[:, 1] / seen(D[r[0]], best[r[0]]))
+        d = a - gap[0]
+        for x, y in zip(r[1:], (sec[0].mean(), full[:, 0].mean(), gap[0].mean(), a.mean(), d.mean(), W(d, 0 * d)), strict=True):
+            chk(f'2.12 uncapped {r[0]}', x, y)
 
 
 if __name__ == '__main__':

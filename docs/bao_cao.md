@@ -14,7 +14,8 @@ instance. Có ba kết quả chính:
    theo v/w ở n = 100 và 200; REINFORCE chỉ hơn ở n ≤ 50 (một seed). Trên MKP, GNN được cho nghiệm LP không hơn chắc chắn greedy theo khoá LP. Khi đặt trong một bước tìm kiếm
    chính xác nhỏ (core-ILP), nó có lợi thế lặp lại qua 5 seed ở một số cỡ cửa sổ trên dữ liệu tự sinh, nhưng chỉ tối đa khoảng 0.13 điểm phần
    trăm. Trên chín lớp OR-Library, không phép so nào trong 90 phép so cho thấy GNN hơn sau hiệu chỉnh Bonferroni.
-   Khi so ở cùng thời gian (sáu lớp, cửa sổ 30 item), hai bên không khác nhau có ý nghĩa ở lớp nào.
+   Khi khoá cổ điển chỉ được dùng thời gian của GNN (sáu lớp, cửa sổ 30 item), không lớp nào khác nhau có ý nghĩa sau Bonferroni. Khi nó được chạy hết cửa sổ,
+   nó hơn GNN ở cả ba lớp m = 10.
 2. **Core-ILP cổ điển hơn HiGHS ở cùng thời gian trong phần lớn phạm vi đã đo.** Trên dữ liệu tự sinh, nó hơn ở 19/20 phép so,
    từ 12 ms tới 0.9 s. Trên OR-Library, phạm vi phụ thuộc lớp: chỉ khoảng 15–35 ms ở 5.100, nhưng tới vài giây ở 10.100 và 5.250.
 3. **Greedy Senju–Toyoda thuần có gap nhỏ hơn cả năm mô hình học của Rezoug và cộng sự (2022)** trên cả chín lớp OR-Library
@@ -128,7 +129,7 @@ Bước tìm kiếm nhận khoá bất kỳ. Nhờ vậy khoá học được v�
   kiểm định, nên đơn vị là instance. Hiệu chỉnh Bonferroni được nêu ở nơi áp dụng.
 - **Thời gian.** CPU, gồm cả LP và chạy mô hình; riêng thời gian greedy của `gnn` và `gnn_lp` ở Bảng 4 chưa gồm bước giải mã cuối. Các phép so với HiGHS ở §4.4 dùng highspy 1.16.1, một luồng ở cả hai phía. Trên dữ liệu tự sinh, HiGHS
   được chạy lại với giới hạn đúng bằng thời gian core-ILP vừa dùng trên cùng instance. Trên OR-Library, chúng tôi lấy nghiệm HiGHS đang giữ tại thời điểm đó trong một lần chạy
-  dài; nếu chưa có nghiệm thì tính giá trị 0. "warm" là HiGHS được cho nghiệm greedy lpdual làm điểm xuất phát.
+  dài; nếu chưa có nghiệm thì tính giá trị 0. Phép so cùng thời gian giữa `gnn_lp` và `lpdual` (§4.3) giới hạn `lpdual` bằng thời gian `gnn_lp` vừa dùng, không có chiều ngược lại. "warm" là HiGHS được cho nghiệm greedy lpdual làm điểm xuất phát.
 - **Siêu tham số.** Checkpoint MKP chọn trên tập validation. Cỡ cửa sổ M không được chọn trên tập test: mọi M đã đo đầy đủ đều có trong phụ lục.
 
 ## 4. Kết quả
@@ -273,14 +274,16 @@ không có kiểm định.
 - **Cùng M không phải cùng thời gian.** Ở n50 với M = 10, GNN chậm hơn 5–16%, nên một phần của 0.11 điểm là do thời gian. Ngược lại, ở 10.250 và 10.500 với M = 30, tức hai ô GNN thua ở
   dòng "gnn_lp, train đúng m", `gnn_lp` chỉ dùng khoảng một nửa thời gian của `lpdual` (1.6 so với 3.1 s, 1.8 so với 3.6 s). Với M = 30, `lpdual`
   cũng chạm giới hạn 10 s ở 53% instance của 5.500 và 20% của 30.500.
-- **Ở cùng thời gian, hai khoá không khác nhau có ý nghĩa.** Chúng tôi đo lại sáu lớp m = 10 và 30 với M = 30, `gnn_lp` train đúng m, và cho `lpdual` đúng thời gian `gnn_lp` đã dùng trên
-  từng instance. Không lớp nào qua ngưỡng Bonferroni cho sáu phép so chọn trước. Hai ô thua ở 10.250 và 10.500 không còn: gap là 0.087% so với 0.090% của `lpdual`, và 0.054% so với 0.055%.
-  Ở m = 30 có dấu hiệu yếu nghiêng về `gnn_lp`: p = 0.02 ở 30.100 và 0.01 ở 30.500, chưa hiệu chỉnh. Dấu hiệu này yếu đi (p = 0.04 và 0.09) khi `lpdual` dùng nốt thời gian dư cho cửa sổ lớn hơn, một phép đo
-  thêm sau khi thấy kết quả. Cần bộ test mới để kết luận (Phụ lục B §2.12).
+- **Khi `lpdual` bị giới hạn bằng thời gian của `gnn_lp`, không lớp nào khác nhau có ý nghĩa sau Bonferroni.** Chúng tôi đo lại sáu lớp m = 10 và 30 với M = 30, `gnn_lp` train đúng m, và cho `lpdual` đúng thời gian `gnn_lp` đã dùng trên
+  từng instance. Sáu phép so được chọn trước lượt đo này, nhưng sau khi đã thấy kết quả cùng M trên chính các instance đó. Ở 10.250 và 10.500, gap là 0.087% so với 0.090% của `lpdual`, và 0.054% so với 0.055%.
+- **Ở m = 10, kết luận trên phụ thuộc bên nào bị giới hạn.** Chiều ngược lại chưa được đo. Khi không bên nào bị cắt, `lpdual` hơn ở cả ba lớp m = 10 (p ≤ 0.003, tính sau khi thấy số liệu); ở 10.100 hai bên dùng thời gian
+  trung bình gần bằng nhau (1.9 so với 1.8 s), còn ở 10.250 và 10.500 `lpdual` dùng gần gấp đôi thời gian. Cửa sổ của `gnn_lp` giải xong nhanh hơn nhưng chứa nghiệm kém hơn.
+- **Ở m = 30 có dấu hiệu yếu nghiêng về `gnn_lp`, chưa đủ để kết luận.** Khi `lpdual` bị cắt, p = 0.02 ở 30.100 và 0.01 ở 30.500, chưa hiệu chỉnh; gộp ba lớp là +0.021 điểm, p = 0.001, tính sau khi thấy số liệu.
+  Dấu hiệu yếu đi (p = 0.04 và 0.09; gộp 0.01) khi `lpdual` được giữ nghiệm greedy và dùng nốt thời gian dư cho cửa sổ lớn hơn, và không còn khi `lpdual` không bị cắt (p = 0.1–0.8). Cần bộ test mới để kết luận (Phụ lục B §2.12).
 - **OR-Library không xác nhận lợi thế đó.** Không phép so nào trong 90 phép so cho GNN hơn có ý nghĩa sau hiệu chỉnh. Với 30 instance mỗi lớp, chênh lệch dưới khoảng 0.1 điểm
   ở n = 100 khó phát hiện, nên đây không phải bằng chứng hai khoá bằng nhau.
 - **Mô hình phụ thuộc số ràng buộc lúc train.** `gnn_lp` train với m = 5 kém rõ ở m = 10 và 30. Train đúng m xoá phần lớn khoảng cách, trừ m = 10 với M = 30: ở đó nó chỉ thu hẹp 31–63%
-  và `gnn_lp` vẫn kém `lpdual`.
+  và `gnn_lp` vẫn kém `lpdual` khi so ở cùng M.
 - **Không có đặc trưng LP, GNN kém `lpdual`** ở hầu hết phép so, kể cả khi train đúng m.
 
 ### 4.4 MKP: core-ILP cổ điển so với HiGHS ở cùng thời gian
@@ -390,11 +393,12 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 - 0/1 knapsack chỉ có một seed train cho mỗi cấu hình, và RL không được tinh chỉnh siêu tham số. Kết quả kém của DQN và S2V-DQN không nói lên giới hạn của phương pháp.
 - Nhãn train và validation của MKP với m = 5 được giải tới gap 1e-4. Hai tập test m = 5 đã được giải lại với gap 0: 6/400 nhãn lệch, nhiều nhất 0.01%. Các bảng vẫn dùng nhãn cũ;
   với nhãn mới, ở Bảng 4 chỉ `lpdual+core30` (0.9999 thành 0.9998) và `greedy_dual` (0.9899 thành 0.9898) đổi, đều ở n100.
-- Mọi lượt đo thời gian chạy trên một máy. Bảng 8–10 đo với 4 tiến trình song song, Bảng 3 và 4 với một tiến trình. Các lượt lặp lại chỉ đo nhiễu thời gian, không phải các lần lặp độc lập.
+- Mọi lượt đo thời gian chạy trên một máy. Bảng 8–10 và phép so cùng thời gian ở §4.3 đo với 4 tiến trình song song, Bảng 3 và 4 với một tiến trình. Các lượt lặp lại chỉ đo nhiễu thời gian, không phải các lần lặp độc lập.
 
 **Ngoại suy**
 
 - GNN cho MKP chỉ train ở n = 50, còn OR-Library có n tới 500.
+- Phép so cùng thời gian giữa GNN và `lpdual` chỉ có một chiều (giới hạn `lpdual`), chỉ với M = 30, và không có lớp m = 5.
 - Core-ILP mới được so với HiGHS ở ba trong chín lớp OR-Library. Chưa thử solver thương mại như CPLEX hay Gurobi.
 - Mọi dữ liệu MKP theo một kiểu sinh (Chu–Beasley). 0/1 knapsack mới thử hai họ dữ liệu, n tối đa 210.
 

@@ -1,4 +1,4 @@
-"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.13) from saved results.
+"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.14) from saved results.
 
 Not recomputed: numbers quoted from Rezoug et al. and the exact-solver row of section 2.
 
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import t as student, wilcoxon
+from scipy.stats import spearmanr, t as student, ttest_1samp, wilcoxon
 
 from src.mkp.ablation import load
 from src.mkp.gnn_orlib import seen
@@ -406,29 +406,54 @@ def check_2_12(bk):
 
 
 def check_2_13():
-    """One fixed budget for both keys, on new test sets."""
+    """One fixed budget for both keys, on new test sets; then the second run with ten new seeds."""
     D = {k: v for m in (10, 30) for k, v in J(f'fixed_budget_m{m}.json').items()}
     T = tables(section('### 2.13'))
     for r, r2 in zip(T[0][1:], T[1][1:], strict=True):
         assert r[0] == r2[0]
-        size, m = re.findall(r'\d+', r[0])
-        name = f'data/mkp/test_n{size}_m{m}'
-        # key x instance x (greedy, first window, end) x (window, seconds, value); seeds after lpdual
-        a = np.array([[[x[k][i] for i in (0, 1, -1)] for x in D[name]] for k in ['lpdual'] + [f'gnn_lp_s{s}' for s in range(5)]])
-        gap = 100 * (1 - a[..., 2] / np.maximum(load(name)[1], a[:, :, 2, 2].max(0))[:, None])
+        gap, a = fixed_budget(D, r[0], 'test')
         seeds = gap[0] - gap[1:]
         d = np.round(seeds.mean(0), 9)
         p = [W(x, 0 * x) for x in d.T]
-        half = student.ppf(0.975, len(d) - 1) * d[:, 2].std(ddof=1) / len(d) ** 0.5
-        better, worse = r[7].split('/')
-        for x, y in zip(r[2:5] + [r[5].strip('±'), r[6], better, worse],
-                        (gap[0, :, 2].mean(), gap[1:, :, 2].mean(), d[:, 2].mean(), half, p[2],
-                         (d[:, 2] > 0).sum(), (d[:, 2] < 0).sum()), strict=True):
-            chk(f'2.13 {r[0]}', x, y)
+        fixed_budget_row('2.13', r, gap)
         end = seeds[..., 2].mean(1)
         for x, y in zip(r2[1:], (d[:, 0].mean(), p[0], a[0, :, 1, 1].mean(), a[1:, :, 1, 1].mean(),
                                  d[:, 1].mean(), p[1], end.min(), end.max()), strict=True):
             chk(f'2.13 exploratory {r[0]}', x, y)
+
+    D, T = J('fixed_budget_m10_run2.json'), tables(section('### 2.14'))
+    for r, r2, r3 in zip(T[0][1:], T[1][1:], T[2][1:], strict=True):
+        assert r[0] == r2[0] == r3[0]
+        gap, a = fixed_budget(D, r[0], 'test2')
+        fixed_budget_row('2.14', r, gap)
+        end = (gap[0] - gap[1:])[..., 2].mean(1)
+        half = student.ppf(0.975, len(end) - 1) * end.std(ddof=1) / len(end) ** 0.5
+        for x, y in zip([r2[1], r2[2].strip('±'), *r2[3:]],
+                        (end.mean(), half, ttest_1samp(end, 0).pvalue, (end < 0).sum(), end.min(), end.max()), strict=True):
+            chk(f'2.14 seeds {r[0]}', x, y)
+        first = a[1:, :, 1, 1].mean(1)
+        for x, y in zip(r3[1:], ((gap[0] - gap[1:])[..., 0].mean(), a[0, :, 1, 1].mean(), first.min(), first.max(),
+                                 (gap[0] - gap[1:])[..., 1].mean(), spearmanr(first, end).statistic), strict=True):
+            chk(f'2.14 exploratory {r[0]}', x, y)
+
+
+def fixed_budget(D, label, prefix):
+    """gap[key, instance, step] and steps[key, instance, step, (window, seconds, value)]; lpdual is key 0,
+    the steps are greedy, first window and end."""
+    size, m = re.findall(r'\d+', label)
+    rows = D[f'data/mkp/{prefix}_n{size}_m{m}']
+    assert list(rows[0])[0] == 'lpdual'
+    a = np.array([[[x[k][i] for i in (0, 1, -1)] for x in rows] for k in rows[0]])
+    best = np.maximum(load(f'data/mkp/{prefix}_n{size}_m{m}')[1], a[:, :, 2, 2].max(0))
+    return 100 * (1 - a[..., 2] / best[:, None]), a
+
+
+def fixed_budget_row(tag, r, gap):
+    d = np.round((gap[0] - gap[1:])[..., 2].mean(0), 9)
+    half = student.ppf(0.975, len(d) - 1) * d.std(ddof=1) / len(d) ** 0.5
+    for x, y in zip(r[2:5] + [r[5].strip('±'), r[6], *r[7].split('/')],
+                    (gap[0, :, 2].mean(), gap[1:, :, 2].mean(), d.mean(), half, W(d, 0 * d), (d > 0).sum(), (d < 0).sum()), strict=True):
+        chk(f'{tag} {r[0]}', x, y)
 
 
 if __name__ == '__main__':

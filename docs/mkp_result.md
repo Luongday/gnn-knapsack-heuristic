@@ -71,6 +71,7 @@ mạnh nhất không?
 11. **Với cùng một ngân sách cố định trên sáu bộ test mới (200 instance mỗi lớp), `gnn_lp` không hơn `lpdual` có ý nghĩa ở lớp nào** và kém có ý nghĩa ở
     hai lớp: n = 250 và 500 với m = 10 (0.017 và 0.011 điểm %). Ở m = 30 không lớp nào khác nhau có ý nghĩa sau Bonferroni. Thiết kế được cố định trước khi chạy (§2.13).
     Lặp lại với mười seed train mới và dữ liệu mới, `gnn_lp` kém có ý nghĩa ở cả ba lớp m = 10 (0.017–0.029 điểm %), kể cả khi lấy seed làm đơn vị (§2.14).
+    Train ở n = 250 thay vì n = 50 giảm 68–80% mức kém đó, nhưng `gnn_lp` vẫn kém có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm %) và không hơn ở lớp nào (§2.15).
 
 Kết luận: trên MKP, GNN hai phía có LP features học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không hơn chắc chắn khóa xếp hạng dựng thẳng từ chính thông
@@ -820,7 +821,7 @@ Lưu ý khi đọc số:
 - So cùng M không phải cùng thời gian. Cửa sổ của GNN thường giải nhanh hơn cửa sổ của lpdual, nên một phần
   chênh lệch ở M = 30 đổi lấy thời gian. Ở 10.250 và 10.500 với M = 30, `gnn_lp` chỉ dùng khoảng một nửa thời gian
   của lpdual (1.6 so với 3.1 s, 1.8 so với 3.6 s). Khi lpdual bị cắt ở thời gian của `gnn_lp`, phần kém đó gần như không còn; chiều ngược lại chưa được đo.
-- Chỉ thử một kiến trúc, train ở n = 50 với 1000 instance. Kết quả không nói gì về mô hình train ở n lớn.
+- Chỉ thử một kiến trúc, train ở n = 50 với 1000 instance. Mô hình train ở n = 250 được đo ở §2.15, với m = 10 và ngân sách cố định.
 
 **Cửa sổ của hai khoá trùng nhau bao nhiêu.** Phần trăm item chung giữa cửa sổ của `gnn_lp` (train đúng m) và của `lpdual`, trung bình qua 5 seed và 30 instance:
 
@@ -925,13 +926,101 @@ Bảng dưới là phân tích thăm dò, làm sau khi thấy kết quả. "s, M
 - **Phần kém nằm ở cửa sổ, không ở greedy.** Greedy của hai khoá gần bằng nhau; ở n = 100, `gnn_lp` còn hơn 0.028 điểm % (p qua seed 0.003, chưa hiệu chỉnh). Nhưng cửa sổ của phần lớn seed giải xong
   nhanh hơn và cho nghiệm kém hơn. Seed nào có cửa sổ khó gần như của `lpdual` thì hiệu cuối cũng gần 0 hơn; seed 8 là ví dụ rõ nhất. Đây là tương quan trên mười seed, không phải bằng chứng nhân quả.
 - **Tiêu chí chọn checkpoint không thấy khác biệt này.** Greedy ratio trên val của mười seed đều nằm trong 0.9797–0.9804.
-- **Giới hạn.** Các seed chỉ khác nhau ở khởi tạo và thứ tự batch; tập train, cỡ train n = 50 và kiến trúc không đổi. Một ngân sách, một lịch cửa sổ, một lượt đo. m = 30 chưa được lặp lại.
+- **Giới hạn.** Các seed chỉ khác nhau ở khởi tạo và thứ tự batch; tập train, cỡ train n = 50 và kiến trúc không đổi. Một ngân sách, một lịch cửa sổ, một lượt đo. Cỡ train khác: §2.15. m = 30 chưa được lặp lại.
+
+### 2.15 Train ở n = 250, m = 10
+
+Mọi mô hình ở §2.12–2.14 đều train ở n = 50. Mục này hỏi phần kém ở m = 10 có phải do cỡ train đó hay không. Có hai lượt đo, gọi là lượt 3 và lượt 4
+(§2.13 là lượt 1, §2.14 là lượt 2). Lượt 3 bị nhiễu thời gian, nên kết luận của mục này dựa trên lượt 4.
+
+- **Mô hình.** Mười seed train (0 tới 9), 1000 instance n = 250, m = 10, các thiết lập khác như cũ, không chọn và không bỏ seed nào.
+- **Nhãn.** Ở n = 250, HiGHS không chứng minh được tối ưu trong thời gian hợp lý. Nhãn lấy từ core-ILP theo thứ tự `lpdual`: cửa sổ 30, rồi cửa sổ 40 quanh nghiệm đó.
+  Nhãn gần tối ưu, không được chứng minh.
+
+**Lượt 3.** Thiết kế được commit trước khi train và đo (16784ee). Mười mô hình mới chạy trên ba bộ test của §2.14, `lpdual` được đo lại một lần mỗi instance.
+Bốn cột giữa so với `lpdual` trong cùng lượt; ba cột cuối so với mười seed n = 50 của §2.14 (Welch t-test, mốc chung cho hai lượt).
+
+| lớp | gap lpdual | gap gnn_lp n = 250 | hiệu | KTC 95% qua seed | p qua seed | hiệu so với n = 50 | p Welch | gap lpdual, lượt 2 / lượt 3 |
+|---|---|---|---|---|---|---|---|---|
+| n = 100, m = 10 | 0.1231 | 0.1019 | +0.0211 | ±0.0062 | 2.8e-5 | −0.0400 | 2.8e-6 | 0.0573 / 0.1453 |
+| n = 250, m = 10 | 0.0501 | 0.0482 | +0.0018 | ±0.0050 | 0.44 | +0.0294 | 2.7e-7 | 0.0523 / 0.0536 |
+| n = 500, m = 10 | 0.0349 | 0.0372 | −0.0023 | ±0.0029 | 0.11 | +0.0113 | 2.3e-6 | 0.0338 / 0.0377 |
+
+**Lượt 3 ở n = 100 không dùng được.** Bước greedy của `lpdual` là một lượng việc cố định, nên thời gian của nó cho biết máy có bị chậm hay không. Bảng dưới là trung vị (ms) theo từng phần năm của lượt đo:
+
+| lớp | lượt | phần 1 | phần 2 | phần 3 | phần 4 | phần 5 |
+|---|---|---|---|---|---|---|
+| n = 100, m = 10 | 2 | 2.1 | 2.0 | 2.1 | 2.1 | 2.2 |
+| n = 100, m = 10 | 3 | 3.1 | 2.5 | 14.4 | 18.4 | 16.0 |
+| n = 100, m = 10 | 4 | 1.4 | 1.4 | 1.4 | 1.4 | 1.4 |
+| n = 250, m = 10 | 2 | 3.1 | 3.2 | 3.1 | 3.3 | 3.6 |
+| n = 250, m = 10 | 3 | 2.8 | 2.9 | 2.9 | 3.0 | 3.1 |
+| n = 250, m = 10 | 4 | 2.5 | 2.4 | 2.4 | 2.4 | 2.4 |
+| n = 500, m = 10 | 2 | 4.9 | 4.9 | 34.9 | 5.8 | 5.1 |
+| n = 500, m = 10 | 3 | 6.4 | 7.0 | 9.7 | 6.6 | 6.9 |
+| n = 500, m = 10 | 4 | 4.2 | 4.2 | 4.2 | 4.3 | 4.3 |
+
+- Ở n = 100, máy chậm đi 7–9 lần trong ba phần năm sau của lượt 3. Gap của `lpdual` tăng từ 0.0573 lên 0.1453 trên cùng 200 instance. Hiệu +0.0211 vì vậy không phải bằng chứng cho `gnn_lp`.
+- Các đợt chậm kéo dài 1–3 s, nhiều khả năng đến từ máy chủ Windows: chúng làm chậm mọi tiến trình cùng lúc và xảy ra cả khi không có việc gì khác chạy trong WSL.
+- **Lượt 2 cũng bị nhiễu ở phần thứ ba của n = 500.** Bỏ các instance bị nhiễu (bước greedy chậm nhất của instance trên 3 lần trung vị; tính sau khi thấy số liệu) không đổi kết luận của §2.14:
+  hiệu là −0.031, −0.029 và −0.022 ở n = 100, 250 và 500, p qua seed đều dưới 3e-4.
+- Lượt 3 còn một điểm yếu trong thiết kế: `lpdual` chỉ được đo một lần và luôn chạy đầu tiên, còn t-test theo seed coi lần đo đó là chính xác.
+
+**Lượt 4.** Thiết kế được commit sau khi thấy lượt 3 và trước khi sinh dữ liệu của lượt 4 (5e5f956). Các điểm khác lượt 3:
+
+- 200 instance mới mỗi lớp. Hai mươi mô hình (mười seed n = 250 và mười seed n = 50 của §2.14) chạy trong cùng một lượt.
+- `lpdual` được đo năm lần mỗi instance. 25 lần chạy của một instance theo thứ tự ngẫu nhiên.
+- Mỗi lần chạy chỉ bắt đầu khi máy yên, và được chạy lại (tối đa năm lần thử) nếu ngay sau đó máy không yên. Quy tắc này giống nhau cho mọi khoá.
+- Kiểm định: Welch t-test trên gap trung bình của từng seed hoặc từng lần đo `lpdual`, ngưỡng 0.05/3 = 0.0167 cho mỗi phép so.
+
+Lượt này không có đợt chậm nào: thời gian bước greedy gần như không đổi ở cả ba lớp (bảng trên). Trong ngoặc là khoảng qua năm lần đo hoặc mười seed:
+
+| lớp | gap lpdual | gap gnn_lp n = 50 | gap gnn_lp n = 250 |
+|---|---|---|---|
+| n = 100, m = 10 | 0.0488 (0.0485 / 0.0491) | 0.0714 (0.0406 / 0.0849) | 0.0533 (0.0469 / 0.0670) |
+| n = 250, m = 10 | 0.0406 (0.0401 / 0.0410) | 0.0767 (0.0539 / 0.0917) | 0.0523 (0.0455 / 0.0676) |
+| n = 500, m = 10 | 0.0271 (0.0270 / 0.0273) | 0.0467 (0.0382 / 0.0517) | 0.0320 (0.0271 / 0.0414) |
+
+Hiệu dương nghĩa là vế đầu tốt hơn. In đậm là có ý nghĩa sau Bonferroni. Hai cột cuối là kiểm định theo instance, để đối chiếu.
+
+| phép so | lớp | hiệu | KTC 95%, cận dưới | KTC 95%, cận trên | p Welch | instance hơn/kém | p Wilcoxon |
+|---|---|---|---|---|---|---|---|
+| n = 250 so với lpdual (chính) | n = 100, m = 10 | −0.0045 | −0.0099 | +0.0009 | 0.09 | 54/84 | 0.11 |
+| n = 250 so với lpdual (chính) | n = 250, m = 10 | **−0.0116** | −0.0165 | −0.0068 | 4e-4 | 78/114 | 3e-4 |
+| n = 250 so với lpdual (chính) | n = 500, m = 10 | **−0.0049** | −0.0082 | −0.0017 | 0.008 | 79/118 | 0.005 |
+| n = 250 so với n = 50 | n = 100, m = 10 | **+0.0181** | +0.0084 | +0.0277 | 0.001 | 109/50 | 2e-5 |
+| n = 250 so với n = 50 | n = 250, m = 10 | **+0.0244** | +0.0164 | +0.0324 | 8e-6 | 156/42 | 1e-17 |
+| n = 250 so với n = 50 | n = 500, m = 10 | **+0.0147** | +0.0108 | +0.0185 | 3e-7 | 167/33 | 1e-22 |
+| n = 50 so với lpdual (lặp lại §2.14) | n = 100, m = 10 | **−0.0226** | −0.0313 | −0.0139 | 2e-4 | 45/104 | 1e-5 |
+| n = 50 so với lpdual (lặp lại §2.14) | n = 250, m = 10 | **−0.0360** | −0.0430 | −0.0290 | 1e-6 | 42/151 | 7e-18 |
+| n = 50 so với lpdual (lặp lại §2.14) | n = 500, m = 10 | **−0.0196** | −0.0221 | −0.0171 | 3e-8 | 41/159 | 2e-18 |
+
+- **Train ở n = 250 xoá phần lớn mức kém, nhưng không đưa `gnn_lp` vượt `lpdual` ở lớp nào.** Nó vẫn kém có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm %).
+  Ở n = 100 hiệu là −0.0045, không có ý nghĩa; cận trên của khoảng tin cậy chỉ còn cho phép nó hơn 0.0009 điểm %.
+- **Mức kém giảm khoảng 80%, 68% và 75%** ở n = 100, 250 và 500 so với mô hình train ở n = 50.
+- **Kết quả §2.14 được lặp lại** trên dữ liệu mới, với `lpdual` đo năm lần: mô hình n = 50 kém ở cả ba lớp.
+- **Lượt 3 và lượt 4 khác nhau ở phép so chính** với n = 250: +0.0018 (không có ý nghĩa) và −0.0116. Hai lượt dùng instance khác nhau, và lượt 3 chỉ đo `lpdual` một lần.
+  Phép so giữa hai cỡ train cùng chiều ở n = 250 và 500 trong cả hai lượt.
+
+Bảng dưới là phân tích thăm dò. "M = 30" là nghiệm tốt nhất sau cửa sổ đầu tiên, "s, M = 30" là thời điểm xong cửa sổ đó. Hiệu là so với `lpdual`.
+
+| lớp | hiệu greedy, n = 50 | hiệu greedy, n = 250 | hiệu M = 30, n = 50 | hiệu M = 30, n = 250 | s M = 30, lpdual | s M = 30, n = 50 | s M = 30, n = 250 |
+|---|---|---|---|---|---|---|---|
+| n = 100, m = 10 | +0.0230 | +0.0153 | −0.0383 | −0.0059 | 1.18 | 0.93 | 1.28 |
+| n = 250, m = 10 | +0.0160 | +0.0125 | −0.0528 | −0.0136 | 1.60 | 0.96 | 1.67 |
+| n = 500, m = 10 | −0.0022 | +0.0005 | −0.0310 | −0.0057 | 1.73 | 0.86 | 1.71 |
+
+- **Khác biệt giữa hai cỡ train nằm ở cửa sổ.** Greedy của hai nhóm gần bằng nhau. Cửa sổ của mô hình n = 250 mất thời gian giải gần như cửa sổ của `lpdual` và cho nghiệm gần bằng, còn cửa sổ của
+  phần lớn mô hình n = 50 giải xong nhanh hơn và cho nghiệm kém hơn, như ở §2.14.
+- **Greedy ratio trên val của mười mô hình n = 250** nằm trong 0.9951–0.9953. Số này đo trên val n = 250, nên không so được với 0.9797–0.9804 ở §2.14 (val n = 50).
+- **Giới hạn.** Hai nhóm khác nhau cả cỡ train lẫn nguồn nhãn: nhãn n = 50 là tối ưu đã chứng minh, nhãn n = 250 dựng từ thứ tự `lpdual`, nên có thể đẩy mô hình về phía cửa sổ của `lpdual`.
+  Số item trong tập train cũng gấp 5 lần. Vì vậy chưa tách được phần nào do cỡ train. Mười seed dùng chung một tập train. Chỉ thử m = 10, một ngân sách và một lịch cửa sổ.
 
 ## 3. Diễn giải
 
 - **Có LP features, mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, và khi train đúng
   m, chất lượng của nó gần lpdual trên OR-Library: không khác có ý nghĩa ở m = 30, kém một chút ở m = 10 với
-  M = 20–30 khi so cùng cỡ cửa sổ; nếu lpdual bị cắt ở thời gian của `gnn_lp` (M = 30) thì không khác có ý nghĩa (§2.12). Khi hai bên có cùng ngân sách, nó vẫn kém ở m = 10 (§2.13–2.14). Nó chỉ học lại cách dùng x_lp mà một khóa lexsort
+  M = 20–30 khi so cùng cỡ cửa sổ; nếu lpdual bị cắt ở thời gian của `gnn_lp` (M = 30) thì không khác có ý nghĩa (§2.12). Khi hai bên có cùng ngân sách, nó vẫn kém ở m = 10 (§2.13–2.14), ít hơn nhiều khi train ở n = 250 (§2.15). Nó chỉ học lại cách dùng x_lp mà một khóa lexsort
   một dòng đã làm được. Không có LP features, mô hình hơn `scaled` nhưng không đạt tới khóa LP: cửa sổ của nó
   lệch dần khỏi cửa sổ lpdual khi n tăng.
 - **Lợi thế đo được rất nhỏ.** Ở greedy, GNN không hơn chắc chắn ở đâu: các p nhỏ nhất là 0.03 (n50, m = 10) và 0.008–0.009 (n = 100 và 250, m = 30, thăm dò, §2.13), đều chưa hiệu chỉnh. Dấu hiệu ở m = 30 lặp lại qua 5 seed và cần kiểm tra lại. Trong core-ILP, lợi thế trung bình
@@ -956,10 +1045,10 @@ Bảng dưới là phân tích thăm dò, làm sau khi thấy kết quả. "s, M
 
 ### Giới hạn còn lại
 
-- GNN chỉ train ở n = 50. Trên OR-Library cb (n tới 500, m tới 30), GNN đã chạy ở cả 9 lớp (§2.12), nhưng
+- GNN chỉ train ở n = 50, trừ một cấu hình n = 250, m = 10 (§2.15). Trên OR-Library cb (n tới 500, m tới 30), GNN đã chạy ở cả 9 lớp (§2.12), nhưng
   core-ILP chỉ được so với HiGHS ở ba lớp 5.100, 10.100, 5.250 (§2.9–2.10).
 - Mỗi lớp OR-Library có 30 instance, nên chênh lệch dưới khoảng 0.1 điểm % ở n = 100 không phát hiện được (§2.12). Các bộ test ở §2.13 có 200 instance.
-- Phép so cùng ngân sách (§2.13–2.14) chỉ có một ngân sách cho mỗi m, một lịch cửa sổ và một lượt đo cho mỗi bộ test. Chỉ m = 10 được lặp lại với seed mới.
+- Phép so cùng ngân sách (§2.13–2.15) chỉ có một ngân sách cho mỗi m và một lịch cửa sổ. Chỉ lượt 4 ở §2.15 đo `lpdual` nhiều lần và kiểm tra nhiễu của máy. Chỉ m = 10 được lặp lại với seed mới.
 - Bảng §2 và §2.3–2.6 dùng HiGHS qua scipy, số luồng mặc định, nên đánh giá thấp HiGHS.
   Phép so với HiGHS cần đọc ở §2.7.
 - Ba lượt đo ở §2.7 chạy trên cùng một máy, trong cùng một buổi; chưa thử máy khác. §2.6 chạy
@@ -969,7 +1058,7 @@ Bảng dưới là phân tích thăm dò, làm sau khi thấy kết quả. "s, M
 
 ## 4. Hướng tiếp theo
 
-1. **Train ở n lớn:** n = 250–500 với m = 10–30 (§2.12 mới chỉ train ở n = 50 rồi chạy lên n lớn). Ở đó HiGHS không giải chính xác được trong thời gian hợp lý, và core-ILP
+1. **Train ở n lớn:** đã làm cho n = 250, m = 10 (§2.15). Còn lại: n = 500, m = 30, và tách ảnh hưởng của cỡ train khỏi nguồn nhãn. Ở đó HiGHS không giải chính xác được trong thời gian hợp lý, và core-ILP
    cũng phải dừng sớm. Nhãn train lấy từ nghiệm tốt nhất của HiGHS với giới hạn
    thời gian, hoặc tự giám sát.
 2. **Học để chọn core thay vì chọn khóa xếp hạng:** dự đoán item nào cần thả tự do,
@@ -1095,6 +1184,28 @@ $P -m src.mkp.fixed_budget --data data/mkp/test2_n{250,500,100}_m10 --budget 2 \
     --models $(for s in $(seq 5 14); do echo gnn_lp_s$s=$R/gnn_lp_m10_s$s.pt; done) --out $R/fixed_budget_m10_run2.json
 ```
 
+Train ở n = 250 (§2.15; nhãn train khoảng 55 phút với 4 tiến trình, train khoảng 6 phút trên GPU khi chạy 4 seed một lúc, đo lượt 3 khoảng 55 phút, lượt 4 khoảng 125 phút):
+
+```bash
+R=results/MKP
+$P -m src.mkp.generate data/mkp/train_n250_m10 --count 1000 --n 250 --m 10 --seed 250 --core_labels --workers 4
+$P -m src.mkp.generate data/mkp/val_n250_m10 --count 200 --n 250 --m 10 --seed 251 --core_labels --workers 4
+for s in $(seq 0 9); do
+  $P -m src.mkp.gnn --train data/mkp/train_n250_m10 --val data/mkp/val_n250_m10 --seed $s --lp_feats --out $R/gnn_lp_m10_n250_s$s.pt
+done
+# Lượt 3
+$P -m src.mkp.fixed_budget --data data/mkp/test2_n{250,500,100}_m10 --budget 2 \
+    --models $(for s in $(seq 0 9); do echo gnn_lp_s$s=$R/gnn_lp_m10_n250_s$s.pt; done) --out $R/fixed_budget_m10_run3.json
+$P -m src.mkp.fixed_budget --report $R/fixed_budget_m10_run3.json --against $R/fixed_budget_m10_run2.json
+# Lượt 4
+for n in 100 250 500; do
+  $P -m src.mkp.generate data/mkp/test3_n${n}_m10 --count 200 --n $n --m 10 --seed $((10002+n)) --highspy --time_limit 0.8 --workers 4
+done
+$P -m src.mkp.fixed_budget --data data/mkp/test3_n{250,500,100}_m10 --budget 2 --repeats 5 \
+    --models $(for s in $(seq 5 14); do echo gnn_lp_n50_s$s=$R/gnn_lp_m10_s$s.pt; done) \
+             $(for s in $(seq 0 9); do echo gnn_lp_n250_s$s=$R/gnn_lp_m10_n250_s$s.pt; done) --out $R/fixed_budget_m10_run4.json
+```
+
 Phương sai giữa seed và đường ratio–thời gian (§2.5–2.6):
 
 ```bash
@@ -1143,7 +1254,7 @@ có thể khác chút ít so với dữ liệu gốc (gap 1e-4). Kiểm tra nhã
 $P -m src.mkp.check_labels data/mkp/test_n50 data/mkp/test_n100 data/mkp/test_n50_m10 data/mkp/test_n50_m30
 ```
 
-Đối chiếu các ô trong bảng §2–2.14 với kết quả đã lưu, trừ số trích từ Rezoug và dòng exact (khoảng 10 giây, chỉ đọc):
+Đối chiếu các ô trong bảng §2–2.15 với kết quả đã lưu, trừ số trích từ Rezoug và dòng exact (khoảng 10 giây, chỉ đọc):
 
 ```bash
 $P -m src.mkp.check_tables

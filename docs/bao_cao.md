@@ -17,6 +17,7 @@ instance. Có ba kết quả chính:
    Khi khoá cổ điển chỉ được dùng thời gian của GNN (sáu lớp, cửa sổ 30 item), không lớp nào khác nhau có ý nghĩa sau Bonferroni. Khi nó được chạy hết cửa sổ,
    nó hơn GNN ở cả ba lớp m = 10. Trong một phép so có thiết kế cố định trước khi chạy (sau khi đã thấy kết quả OR-Library), với cùng một ngân sách thời gian trên sáu bộ test mới, GNN không hơn có ý nghĩa ở lớp nào và kém có ý nghĩa ở hai lớp
    (n = 250 và 500, m = 10). Lặp lại với mười seed train mới và dữ liệu mới, GNN kém ở cả ba lớp m = 10 (0.017–0.029 điểm phần trăm).
+   Train ở n = 250 thay vì n = 50 giảm 68–80% mức kém này, nhưng GNN vẫn kém có ý nghĩa ở n = 250 và 500 và không hơn ở lớp nào.
 2. **Core-ILP cổ điển hơn HiGHS ở cùng thời gian trong phần lớn phạm vi đã đo.** Trên dữ liệu tự sinh, nó hơn ở 19/20 phép so,
    từ 12 ms tới 0.9 s. Trên OR-Library, phạm vi phụ thuộc lớp: chỉ khoảng 15–35 ms ở 5.100, nhưng tới vài giây ở 10.100 và 5.250.
 3. **Greedy Senju–Toyoda thuần có gap nhỏ hơn cả năm mô hình học của Rezoug và cộng sự (2022)** trên cả chín lớp OR-Library
@@ -40,7 +41,7 @@ nên có lý do để kỳ vọng mô hình học được thứ tự tốt hơn
 
 Các giả thuyết dưới đây được viết lại ở dạng kiểm chứng được sau khi đã có dữ liệu; chúng không được đăng ký trước. Trong Phụ
 lục B §2.12, một phần phép so được chọn trước lần chạy đầu và phần còn lại được thêm sau; phụ lục ghi rõ phần nào.
-Phép so cùng ngân sách (Phụ lục B §2.13) có thiết kế được commit trước khi chạy, sau khi đã thấy kết quả OR-Library. Lượt lặp lại với seed mới (§2.14) cũng vậy, sau khi đã thấy §2.13.
+Phép so cùng ngân sách (Phụ lục B §2.13) có thiết kế được commit trước khi chạy, sau khi đã thấy kết quả OR-Library. Lượt lặp lại với seed mới (§2.14) cũng vậy, sau khi đã thấy §2.13. Hai lượt với mô hình train ở n = 250 (§2.15) cũng vậy, mỗi lượt sau khi đã thấy các lượt trước.
 
 - **H1.** Điểm item do GNN hoặc RL xuất ra cho nghiệm tốt hơn khoá tham lam cổ điển mạnh nhất, khi dùng cùng thủ tục giải mã.
 - **H2.** Core-ILP với khoá cổ điển cho nghiệm tốt hơn HiGHS dừng ở cùng thời gian.
@@ -114,7 +115,7 @@ Bước tìm kiếm nhận khoá bất kỳ. Nhờ vậy khoá học được v�
   trong đầu vào của GNN.
 - **MKP.** GNN hai phía item–ràng buộc (3 lớp, hidden 64), train bằng binary cross-entropy trên nghiệm tối ưu của 1000 instance n = 50. `gnn_lp` nhận
   thêm x_lp và phần cận LP của từng ràng buộc (tức giá đối ngẫu, sai khác một hệ số chung), gần đủ thông tin để dựng khoá `lpdual`. `gnn` không nhận đặc trưng LP nào. Mỗi loại
-  có 5 seed.
+  có 5 seed. Phép so cùng ngân sách dùng thêm mười seed `gnn_lp` train ở n = 50 và mười seed train ở n = 250, đều với m = 10. Nhãn ở n = 250 gần tối ưu, không được chứng minh (Phụ lục B §2.15).
 
 ### 3.4 Dữ liệu
 
@@ -297,6 +298,27 @@ nghĩa là `gnn_lp` tốt hơn. In đậm: có ý nghĩa sau Bonferroni (ngưỡ
 
 *Lệnh: `src.mkp.fixed_budget`. File: `results/MKP/fixed_budget_m10_run2.json`. Phụ lục B §2.14.*
 
+**Bảng 7d.** Mô hình train ở n = 250 và n = 50, mười seed mỗi loại, cùng ngân sách 2 s, trên 200 instance mới mỗi lớp. `lpdual` được đo năm lần. Hiệu dương nghĩa là vế đầu tốt hơn. In đậm: có ý nghĩa sau Bonferroni (Welch t-test, ngưỡng 0.0167).
+
+<!-- source: docs/mkp_result.md ### 2.15 -->
+| phép so | lớp | hiệu | KTC 95%, cận dưới | KTC 95%, cận trên | p Welch | instance hơn/kém |
+|---|---|---|---|---|---|---|
+| n = 250 so với lpdual (chính) | n = 100, m = 10 | −0.0045 | −0.0099 | +0.0009 | 0.09 | 54/84 |
+| n = 250 so với lpdual (chính) | n = 250, m = 10 | **−0.0116** | −0.0165 | −0.0068 | 4e-4 | 78/114 |
+| n = 250 so với lpdual (chính) | n = 500, m = 10 | **−0.0049** | −0.0082 | −0.0017 | 0.008 | 79/118 |
+| n = 250 so với n = 50 | n = 100, m = 10 | **+0.0181** | +0.0084 | +0.0277 | 0.001 | 109/50 |
+| n = 250 so với n = 50 | n = 250, m = 10 | **+0.0244** | +0.0164 | +0.0324 | 8e-6 | 156/42 |
+| n = 250 so với n = 50 | n = 500, m = 10 | **+0.0147** | +0.0108 | +0.0185 | 3e-7 | 167/33 |
+| n = 50 so với lpdual (lặp lại §2.14) | n = 100, m = 10 | **−0.0226** | −0.0313 | −0.0139 | 2e-4 | 45/104 |
+| n = 50 so với lpdual (lặp lại §2.14) | n = 250, m = 10 | **−0.0360** | −0.0430 | −0.0290 | 1e-6 | 42/151 |
+| n = 50 so với lpdual (lặp lại §2.14) | n = 500, m = 10 | **−0.0196** | −0.0221 | −0.0171 | 3e-8 | 41/159 |
+
+*Lệnh: `src.mkp.fixed_budget --repeats 5`. File: `results/MKP/fixed_budget_m10_run4.json`. Phụ lục B §2.15.*
+
+- **Train ở n = 250 xoá phần lớn mức kém, không tạo ra lợi thế.** Mức kém giảm khoảng 80%, 68% và 75% ở n = 100, 250 và 500. Phần còn lại vẫn có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm).
+  Hai loại mô hình khác nhau cả cỡ train lẫn nguồn nhãn (nhãn n = 250 dựng từ thứ tự `lpdual`), nên chưa tách được phần nào do cỡ train.
+- **Một lượt đo trước đó bị nhiễu.** Lượt đầu với mô hình n = 250 bị máy làm chậm ở n = 100, nên phép so được đo lại với thiết kế mới, commit trước khi sinh dữ liệu mới. Kết quả của lượt bị nhiễu nằm ở Phụ lục B §2.15.
+
 - **Kết quả ở m = 10 lặp lại với seed mới.** Lượt đầu, phần kém đến chủ yếu từ hai trong năm seed. Lượt hai, có thiết kế được commit trước khi train, cho `gnn_lp` kém ở cả ba lớp, kể cả n = 100 là lớp mà lượt đầu không thấy khác biệt.
   Mức kém nhỏ: 0.017–0.029 điểm. Phần kém nằm ở cửa sổ core-ILP, không ở greedy (thăm dò, Phụ lục B §2.14).
 - **Cùng ngân sách, `gnn_lp` không hơn có ý nghĩa ở lớp nào** và kém có ý nghĩa ở n = 250 và 500 với m = 10. Ở hai lớp này hiệu âm ở cả 5 seed, nhưng chỉ 3/5 seed có p < 0.05 và mức kém dao động từ 0.001 tới 0.033 điểm. Nếu bỏ hai seed kém nhất (tính sau khi thấy số liệu), hiệu còn −0.007 và −0.005, không qua ngưỡng. Bốn lớp còn lại không có
@@ -418,7 +440,7 @@ item không chọn được tổ hợp đúng trong nhóm đó, còn một ILP n
 **Baseline quyết định kết luận.** Ba lần trong dự án, một kết quả có vẻ tốt đã biến mất hoặc yếu đi khi thay baseline: `greedy_dual` bằng `greedy_lpdual`, HiGHS qua scipy bằng highspy có warm
 start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Python bằng DP dùng NumPy. Kết quả của Rezoug và cộng sự cho thấy cùng vấn đề ở một bài đã công bố.
 
-**Điều không kết luận được.** Báo cáo này không nói học máy vô ích cho knapsack nói chung. Các mô hình ở đây chấm điểm từng item hoặc quyết định lần lượt từng item, có kích thước nhỏ và đều train ở n ≤ 100.
+**Điều không kết luận được.** Báo cáo này không nói học máy vô ích cho knapsack nói chung. Các mô hình ở đây chấm điểm từng item hoặc quyết định lần lượt từng item, có kích thước nhỏ và train ở n ≤ 100, trừ một cấu hình MKP train ở n = 250.
 
 ## 6. Mối đe doạ tính hợp lệ
 
@@ -431,8 +453,8 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 
 **Ngoại suy**
 
-- GNN cho MKP chỉ train ở n = 50, còn OR-Library có n tới 500.
-- Phép so cùng ngân sách giữa GNN và `lpdual` (Bảng 7b, 7c) chỉ có một ngân sách cho mỗi m, một lịch cửa sổ và một lượt đo cho mỗi bộ test, và không có lớp m = 5. Mức chênh phụ thuộc seed train. Với m = 30, phép kiểm định chỉ nói về 5 mô hình đã train;
+- GNN cho MKP chỉ train ở n = 50, trừ một cấu hình n = 250, m = 10. Cấu hình đó chưa được chạy trên OR-Library, nơi n tới 500.
+- Phép so cùng ngân sách giữa GNN và `lpdual` (Bảng 7b–7d) chỉ có một ngân sách cho mỗi m và một lịch cửa sổ, và không có lớp m = 5. Chỉ Bảng 7d đo `lpdual` nhiều lần và kiểm tra nhiễu của máy. Mức chênh phụ thuộc seed train. Với m = 30, phép kiểm định chỉ nói về 5 mô hình đã train;
   với m = 10, mười seed mới cho kết luận về quy trình train, trên cùng một tập train.
 - Core-ILP mới được so với HiGHS ở ba trong chín lớp OR-Library. Chưa thử solver thương mại như CPLEX hay Gurobi.
 - Mọi dữ liệu MKP theo một kiểu sinh (Chu–Beasley). 0/1 knapsack mới thử hai họ dữ liệu, n tối đa 210.
@@ -440,7 +462,7 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 **Thống kê**
 
 - Mỗi lớp OR-Library có 30 instance, nên lực kiểm định thấp với chênh lệch nhỏ.
-- Các p in trong mọi bảng đều chưa hiệu chỉnh; chỉ số đếm ở Bảng 7 và phần in đậm ở Bảng 7b và 7c đã hiệu chỉnh. Một số phép so được thêm sau khi thấy dữ liệu.
+- Các p in trong mọi bảng đều chưa hiệu chỉnh; chỉ số đếm ở Bảng 7 và phần in đậm ở Bảng 7b, 7c và 7d đã hiệu chỉnh. Một số phép so được thêm sau khi thấy dữ liệu.
 
 **So với tài liệu**
 
@@ -451,7 +473,7 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 
 - **Môi trường.** `requirements-lock.txt` ghi đúng phiên bản đã dùng (Python 3.14). Lệnh cài nằm trong README.
 - **Lệnh đầy đủ** cho từng bảng: Phụ lục A §7 và Phụ lục B, mục "Tái tạo".
-- **Kiểm tra số liệu.** `python -m src.mkp.check_tables` tính lại các ô trong bảng §2–2.14 của Phụ lục B từ kết quả đã lưu, trừ số trích từ Rezoug và cộng sự và dòng exact, rồi kiểm tra mọi bảng của báo cáo này trùng với
+- **Kiểm tra số liệu.** `python -m src.mkp.check_tables` tính lại các ô trong bảng §2–2.15 của Phụ lục B từ kết quả đã lưu, trừ số trích từ Rezoug và cộng sự và dòng exact, rồi kiểm tra mọi bảng của báo cáo này trùng với
   phụ lục. Bước thứ hai cũng chạy trong bộ test và không cần `results/`.
 - **Phần không được kiểm tra tự động.** Bảng của Phụ lục A được đối chiếu bằng tay với đầu ra của `audit_kp01.py`, `greedy_equivalence.py` và `time_kp01.py`. Các số trong văn xuôi cũng
   không được kiểm tra tự động.
@@ -464,7 +486,7 @@ thời gian trong phần lớn phạm vi đã đo, và không cần học máy. 
 thuần trên chính đặc trưng của mô hình có gap trung bình nhỏ hơn mô hình, dưới giả định về bước dựng nghiệm ở §4.2. Một công trình học
 máy cho knapsack nên báo cáo ít nhất ba baseline: greedy theo khoá LP, core-ILP cùng cỡ cửa sổ, và solver chính xác ở cùng thời gian.
 
-Hướng tiếp theo: train ở n = 250–500, học cách chọn cửa sổ thay vì xếp hạng mọi item, và đo core-ILP trên sáu lớp OR-Library còn lại.
+Hướng tiếp theo: tách ảnh hưởng của cỡ train khỏi nguồn nhãn, train ở n = 500 và m = 30, học cách chọn cửa sổ thay vì xếp hạng mọi item, và đo core-ILP trên sáu lớp OR-Library còn lại.
 
 ## Tài liệu tham khảo
 

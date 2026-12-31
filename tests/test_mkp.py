@@ -455,3 +455,41 @@ def test_gnn_orlib(capsys, monkeypatch):
     assert "of 2 |" in out and "gnn_lp better/worse than gnn" in out
     # one shared reference: raised by a better value, never lowered; rho and overlap are ignored
     assert go.seen([{"a": {"rho": 99.0, "greedy": [0, 5], "4": [0, 7], "overlap4": 99}}] * 2, [6, 9]) == [7, 9]
+
+
+def test_gnn_orlib_equal_time(capsys, monkeypatch):
+    """lpdual gets at most the time the model took, and its rows feed the report."""
+    pytest.importorskip("highspy")
+    import time
+
+    from src.mkp import gnn_orlib as go
+    W, v, c = inst(200, 10, 0.5, 0)  # a window of 100 items takes far longer than 0.3 s
+    t = time.perf_counter()
+    x = go.lpdual_within(W, v, c, 100, 0.3)
+    assert time.perf_counter() - t < 2 and feasible(W, x, c)
+    monkeypatch.setattr(go, "MODELS", {f"gnn_lp_s{k}": (gnn.MKPGNN(2, 2, 8, 1).eval(), True) for k in (0, 1)})
+    insts = [inst(*case) for case in CASES[:3]]
+    rows = [go.run_instance(i, sizes=(4,), equal_time=True) for i in insts]
+    best = [brute_force(*i) for i in insts]
+    for r, b in zip(rows, best):
+        assert "lpdual@4" not in r["lpdual"] and "lpdual@4" not in r["scaled"]
+        assert all(0 < r[s]["lpdual@4"][1] <= b for s in ("gnn_lp_s0", "gnn_lp_s1"))
+    go.report("tests", rows, best)
+    assert "lpdual@4 in the time of gnn_lp" in capsys.readouterr().out
+    # the equal-time value also counts toward the shared reference
+    assert go.seen([{"a": {"4": [0, 7], "lpdual@4": [0, 8]}}], [6]) == [8]
+
+
+def test_gnn_orlib_grow():
+    """The time lpdual left unused goes to larger windows; the result never drops below greedy."""
+    pytest.importorskip("highspy")
+    from src.mkp import gnn_orlib as go
+    W, v, c = inst(*CASES[0])
+    g = int(v @ greedy(lp_dual_key(W, v, c), W, c))
+    row = {"lpdual": {"greedy": [0.001, g], "4": [0.01, g]},
+           "gnn_lp_s0": {"4": [5.0, g], "lpdual@4": [0.01, 0]},   # finished early, no solution
+           "gnn_lp_s1": {"4": [0.01, g], "lpdual@4": [0.01, 0]}}  # stopped by the limit
+    out = go.grow((W, v, c), row, 4)
+    assert out["gnn_lp_s0"]["lpdual@4+"][1] == brute_force(W, v, c)
+    assert out["gnn_lp_s1"]["lpdual@4+"] == [0.01, g]
+    assert out["gnn_lp_s0"]["lpdual@4"] == [0.01, 0] and "lpdual@4+" not in out["lpdual"]

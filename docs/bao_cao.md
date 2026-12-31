@@ -14,6 +14,7 @@ instance. Có ba kết quả chính:
    theo v/w ở n = 100 và 200; REINFORCE chỉ hơn ở n ≤ 50 (một seed). Trên MKP, GNN được cho nghiệm LP không hơn chắc chắn greedy theo khoá LP. Khi đặt trong một bước tìm kiếm
    chính xác nhỏ (core-ILP), nó có lợi thế lặp lại qua 5 seed ở một số cỡ cửa sổ trên dữ liệu tự sinh, nhưng chỉ tối đa khoảng 0.13 điểm phần
    trăm. Trên chín lớp OR-Library, không phép so nào trong 90 phép so cho thấy GNN hơn sau hiệu chỉnh Bonferroni.
+   Khi so ở cùng thời gian (sáu lớp, cửa sổ 30 item), hai bên không khác nhau có ý nghĩa ở lớp nào.
 2. **Core-ILP cổ điển hơn HiGHS ở cùng thời gian trong phần lớn phạm vi đã đo.** Trên dữ liệu tự sinh, nó hơn ở 19/20 phép so,
    từ 12 ms tới 0.9 s. Trên OR-Library, phạm vi phụ thuộc lớp: chỉ khoảng 15–35 ms ở 5.100, nhưng tới vài giây ở 10.100 và 5.250.
 3. **Greedy Senju–Toyoda thuần có gap nhỏ hơn cả năm mô hình học của Rezoug và cộng sự (2022)** trên cả chín lớp OR-Library
@@ -270,8 +271,12 @@ không có kiểm định.
   test cùng m = 10 hoặc 30, mức hơn lớn nhất trong core-ILP là 0.13 điểm. Ở greedy thuần, mức hơn lớn nhất có p < 0.05 là 0.21 điểm với m = 10 (p = 0.03, chưa hiệu chỉnh, 3/5 seed);
   với m = 30 là 0.25 điểm nhưng p = 0.1 (Phụ lục B §2.12).
 - **Cùng M không phải cùng thời gian.** Ở n50 với M = 10, GNN chậm hơn 5–16%, nên một phần của 0.11 điểm là do thời gian. Ngược lại, ở 10.250 và 10.500 với M = 30, tức hai ô GNN thua ở
-  dòng "gnn_lp, train đúng m", `gnn_lp` chỉ dùng khoảng một nửa thời gian của `lpdual` (1.6 so với 3.1 s, 1.8 so với 3.6 s). Chúng tôi chưa đo lại hai khoá ở cùng thời gian. Với M = 30, `lpdual`
+  dòng "gnn_lp, train đúng m", `gnn_lp` chỉ dùng khoảng một nửa thời gian của `lpdual` (1.6 so với 3.1 s, 1.8 so với 3.6 s). Với M = 30, `lpdual`
   cũng chạm giới hạn 10 s ở 53% instance của 5.500 và 20% của 30.500.
+- **Ở cùng thời gian, hai khoá không khác nhau có ý nghĩa.** Chúng tôi đo lại sáu lớp m = 10 và 30 với M = 30, `gnn_lp` train đúng m, và cho `lpdual` đúng thời gian `gnn_lp` đã dùng trên
+  từng instance. Không lớp nào qua ngưỡng Bonferroni cho sáu phép so chọn trước. Hai ô thua ở 10.250 và 10.500 không còn: gap là 0.087% so với 0.090% của `lpdual`, và 0.054% so với 0.055%.
+  Ở m = 30 có dấu hiệu yếu nghiêng về `gnn_lp`: p = 0.02 ở 30.100 và 0.01 ở 30.500, chưa hiệu chỉnh. Dấu hiệu này yếu đi (p = 0.04 và 0.09) khi `lpdual` dùng nốt thời gian dư cho cửa sổ lớn hơn, một phép đo
+  thêm sau khi thấy kết quả. Cần bộ test mới để kết luận (Phụ lục B §2.12).
 - **OR-Library không xác nhận lợi thế đó.** Không phép so nào trong 90 phép so cho GNN hơn có ý nghĩa sau hiệu chỉnh. Với 30 instance mỗi lớp, chênh lệch dưới khoảng 0.1 điểm
   ở n = 100 khó phát hiện, nên đây không phải bằng chứng hai khoá bằng nhau.
 - **Mô hình phụ thuộc số ràng buộc lúc train.** `gnn_lp` train với m = 5 kém rõ ở m = 10 và 30. Train đúng m xoá phần lớn khoảng cách, trừ m = 10 với M = 30: ở đó nó chỉ thu hẹp 31–63%

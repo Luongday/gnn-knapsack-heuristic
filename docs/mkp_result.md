@@ -66,6 +66,8 @@ mạnh nhất không?
     GNN có LP features kém rõ khi m lúc chạy khác lúc train. Khi train đúng m, nó không khác lpdual có ý nghĩa
     ở m = 30; ở m = 10 nó kém hơn khi M = 20–30. GNN không có LP features kém rõ ở hầu hết các lớp. Trên dữ liệu
     cùng phân phối (n = 50, m = 10 và 30), GNN có LP features hơn 0.10–0.13 điểm % ở 2/4 ô core-ILP (§2.12).
+    Các kết quả này so ở cùng cỡ cửa sổ. Ở cùng thời gian với M = 30, `gnn_lp` train đúng m không khác `lpdual` có ý nghĩa
+    sau Bonferroni ở cả sáu lớp m = 10 và 30. Phần kém ở m = 10 không còn (§2.12).
 
 Kết luận: trên MKP, GNN hai phía có LP features học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không hơn chắc chắn khóa xếp hạng dựng thẳng từ chính thông
@@ -738,6 +740,35 @@ phải phép so chọn trước.
   ở trên. Vì vậy số liệu không loại trừ một lợi thế nhỏ ở n = 100. Ở n = 500, khoảng này chỉ còn ±0.015–0.05 với
   M = 10 và khoảng ±0.01–0.02 với M = 20–30.
 
+**Ở cùng thời gian, `gnn_lp` và lpdual không khác nhau có ý nghĩa sau Bonferroni ở lớp nào (đo 2026-12-31).** M = 30, `gnn_lp`
+train đúng m, sáu lớp m = 10 và 30, 4 tiến trình song song. Với mỗi instance và mỗi seed, `gnn_lp` chạy trước, rồi `lpdual` chạy với giới hạn bằng
+thời gian `gnn_lp` vừa dùng. Thời gian của cả hai phía gồm LP, và gồm mạng ở phía `gnn_lp`. Sáu phép so, một phép mỗi lớp trên trung bình 5 seed,
+được chọn trước khi đo; ngưỡng Bonferroni là 0.05/6 = 0.0083.
+
+`lpdual` giữ M = 30 nên có thể giải xong sớm và bỏ phí thời gian: việc này xảy ra ở 18–55% lượt chạy tuỳ lớp. Vì vậy bản `lpdual+` được thêm
+**sau khi thấy kết quả**: nó dùng thời gian còn lại cho cửa sổ 40, 50, … và giữ nghiệm tốt nhất, kể cả nghiệm greedy. Hiệu là gap của
+lpdual trừ gap của `gnn_lp` (điểm %), dương nghĩa là `gnn_lp` tốt hơn.
+
+| lớp | s, gnn_lp | s, lpdual | gap gnn_lp | gap lpdual | hiệu | p | gap lpdual+ | hiệu, lpdual+ | p, lpdual+ |
+|---|---|---|---|---|---|---|---|---|---|
+| 10.100 | 1.82 | 1.34 | 0.112 | 0.105 | −0.008 | 1.0 | 0.096 | −0.017 | 0.4 |
+| 10.250 | 2.02 | 1.72 | 0.087 | 0.090 | +0.003 | 0.7 | 0.090 | +0.002 | 0.7 |
+| 10.500 | 2.49 | 2.16 | 0.054 | 0.055 | +0.001 | 0.5 | 0.055 | +0.001 | 0.6 |
+| 30.100 | 4.25 | 3.43 | 0.156 | 0.215 | +0.059 | 0.02 | 0.198 | +0.043 | 0.04 |
+| 30.250 | 4.81 | 3.76 | 0.139 | 0.129 | −0.010 | 0.4 | 0.125 | −0.014 | 0.7 |
+| 30.500 | 5.43 | 4.71 | 0.064 | 0.078 | +0.014 | 0.01 | 0.074 | +0.010 | 0.09 |
+| gộp m = 10 | 2.11 | 1.74 | 0.084 | 0.083 | −0.001 | 0.5 | 0.080 | −0.005 | 0.9 |
+| gộp m = 30 | 4.83 | 3.96 | 0.120 | 0.141 | +0.021 | 0.001 | 0.132 | +0.013 | 0.01 |
+
+- **Phần kém của `gnn_lp` ở m = 10, M = 30 là do thời gian.** Khi được chạy tới 10 s, lpdual hơn rõ ở 10.250 và 10.500, nhưng nó dùng gần gấp đôi
+  thời gian (3.7 so với 2.0 s, 4.8 so với 2.5 s trong lượt đo này). Ở cùng thời gian, hiệu chỉ còn khoảng 0.001–0.003 điểm %.
+- **Ở m = 30 có dấu hiệu yếu nghiêng về `gnn_lp`, chưa đủ để kết luận.** Hai lớp có p < 0.05 khi chưa hiệu chỉnh, và không lớp nào qua ngưỡng.
+  Hai dòng gộp được tính sau khi thấy số liệu, nên p của chúng chỉ để tham khảo. Với m = 30, hiệu gộp là 0.021 điểm % và giảm còn 0.013 khi
+  lpdual dùng hết thời gian. Muốn xác nhận cần bộ test mới.
+- Có 7/900 lượt lpdual bị cắt khi nghiệm còn kém greedy của chính khoá đó. `lpdual+` không có lỗi này.
+- `lpdual+` được đo sau lượt chính, dùng lại thời gian đã lưu. Mốc của bảng này gồm cả các nghiệm mới, nên có thể lệch vài phần nghìn điểm %
+  so với các bảng trên. Mỗi cấu hình chỉ đo một lượt.
+
 Lưu ý khi đọc số:
 - Mỗi cấu hình đo một lượt trên một máy. Lớp 30.100 với M = 30 (bộ thứ nhất) được chạy lại vì máy ngủ giữa chừng; gap
   không đổi đáng kể (`gnn_lp` 0.336 so với 0.335).
@@ -746,14 +777,14 @@ Lưu ý khi đọc số:
   hơi cao hơn mức thật.
 - So cùng M không phải cùng thời gian. Cửa sổ của GNN thường giải nhanh hơn cửa sổ của lpdual, nên một phần
   chênh lệch ở M = 30 đổi lấy thời gian. Ở 10.250 và 10.500 với M = 30, `gnn_lp` chỉ dùng khoảng một nửa thời gian
-  của lpdual (1.6 so với 3.1 s, 1.8 so với 3.6 s).
+  của lpdual (1.6 so với 3.1 s, 1.8 so với 3.6 s). Bảng cùng thời gian ở trên cho thấy phần kém đó mất đi khi hai bên có cùng thời gian.
 - Chỉ thử một kiến trúc, train ở n = 50 với 1000 instance. Kết quả không nói gì về mô hình train ở n lớn.
 
 ## 3. Diễn giải
 
 - **Có LP features, mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, và khi train đúng
   m, chất lượng của nó gần lpdual trên OR-Library: không khác có ý nghĩa ở m = 30, kém một chút ở m = 10 với
-  M = 20–30 (§2.12). Nó chỉ học lại cách dùng x_lp mà một khóa lexsort
+  M = 20–30 khi so cùng cỡ cửa sổ; ở cùng thời gian với M = 30 thì không khác có ý nghĩa (§2.12). Nó chỉ học lại cách dùng x_lp mà một khóa lexsort
   một dòng đã làm được. Không có LP features, mô hình hơn `scaled` nhưng không đạt tới khóa LP: cửa sổ của nó
   lệch dần khỏi cửa sổ lpdual khi n tăng.
 - **Lợi thế đo được rất nhỏ.** Ở greedy, GNN không hơn chắc chắn ở đâu (tốt nhất: p = 0.03 ở n50, m = 10, chưa hiệu chỉnh). Trong core-ILP, lợi thế trung bình
@@ -805,7 +836,7 @@ Lưu ý khi đọc số:
 ```bash
 P=.venv/bin/python
 $P -m src.mkp.mkp                       # self-check
-$P -m pytest tests/test_mkp.py -q       # 97 test, CPU, < 15 s
+$P -m pytest tests/test_mkp.py -q       # 99 test, CPU, < 15 s
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2
@@ -879,6 +910,12 @@ for m in 10 30; do
   $P -m src.mkp.gnn_orlib --data data/mkp/test_n50_m$m --windows 10 20 --models $(list _m$m) \
       --out $R/gnn_n50_matched_m$m.json
 done
+# Cùng thời gian, M = 30: khoảng 29 phút, rồi 3 phút cho lpdual+
+for m in 10 30; do
+  $P -m src.mkp.gnn_orlib --data $m.100 $m.250 $m.500 --windows 30 --equal_time \
+      --models $(for s in 0 1 2 3 4; do echo gnn_lp_s$s=$R/gnn_lp_m${m}_s$s.pt; done) --out $R/gnn_orlib_equal_time_m$m.json
+done
+$P -m src.mkp.gnn_orlib --windows 30 --grow $R/gnn_orlib_equal_time_m{10,30}.json --out $R/gnn_orlib_equal_time_grow.json
 $P -m src.mkp.gnn_orlib --report $R/gnn_orlib_m{20,30}.json $R/gnn_orlib_matched_m{10,30}.json   # mốc chung
 ```
 

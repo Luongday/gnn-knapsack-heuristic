@@ -18,6 +18,7 @@ import numpy as np
 from scipy.stats import wilcoxon
 
 from src.mkp.ablation import load
+from src.mkp.gnn_orlib import seen
 from src.mkp.orlib import read_results
 
 R = 'results/MKP/'
@@ -379,6 +380,22 @@ def check_2_12(bk):
                 q = [(W(l, a), l.mean() - a.mean()) for a in G('gnn_lp')]
                 assert r[j] == f'{sum((x < 0.05 and y > 0 for x, y in q))}/{sum((x < 0.05 and y < 0 for x, y in q))}', (m, p, r[j], q)
                 n[0] += 1
+
+    # equal time: reference values also raised by this run, the tables above keep theirs
+    D = J('gnn_orlib_equal_time_grow.json')
+    E = {}
+    for c, rs in D.items():
+        a = np.array([[[r[f'gnn_lp_s{s}'][k] for r in rs] for s in range(5)] for k in ('30', 'lpdual@30', 'lpdual@30+')])
+        E[c] = a[..., 0].mean(1), 100 * (1 - a[..., 1].mean(1) / seen(rs, best[c]))
+    for r in T[4][1:]:
+        cs = [c for c in E if c == r[0] or r[0] == f"gộp m = {c.split('.')[0]}"]
+        sec, gap = (np.concatenate([E[c][i] for c in cs], axis=1) for i in (0, 1))
+        d, d2 = gap[1] - gap[0], gap[2] - gap[0]
+        for x, y in zip(r[1:], (sec[0].mean(), sec[1].mean(), gap[0].mean(), gap[1].mean(), d.mean(), W(d, 0 * d),
+                                gap[2].mean(), d2.mean(), W(d2, 0 * d2)), strict=True):
+            chk(f'2.12 equal time {r[0]}', x, y)
+        if len(cs) == 1:
+            chk(f'2.12 equal time {r[0]} not significant', '0', min(W(d, 0 * d), W(d2, 0 * d2)) < 0.05 / 6)
 
 
 if __name__ == '__main__':

@@ -1,7 +1,10 @@
-"""Recompute every number in the tables of docs/mkp_result.md (sections 2 to 2.12) from saved results.
+"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.12) from saved results.
 
-Each cell must equal the recomputed value rounded to the precision printed in the cell. Prints the
-mismatches and exits with status 1 if there are any. Reads only, takes under a minute:
+Not recomputed: numbers quoted from Rezoug et al. and the exact-solver row of section 2.
+
+Each cell must equal the recomputed value rounded to the precision printed in the cell. The tables of
+docs/bao_cao.md must be verbatim subsets of the tables in the two appendices. Prints the mismatches
+and exits with status 1 if there are any. Reads only, takes under a minute:
 
     .venv/bin/python -m src.mkp.check_tables
 """
@@ -15,6 +18,7 @@ import numpy as np
 from scipy.stats import wilcoxon
 
 from src.mkp.ablation import load
+from src.mkp.gnn_orlib import seen
 from src.mkp.orlib import read_results
 
 R = 'results/MKP/'
@@ -26,8 +30,8 @@ def J(name):
     return json.loads(Path(R + name).read_text())
 
 
-def section(heading):
-    return re.split(r'\n#{2,3} ', DOC.split('\n' + heading, 1)[1], maxsplit=1)[0]
+def section(heading, doc=DOC):
+    return re.split(r'\n#{2,3} ', doc.split('\n' + heading, 1)[1], maxsplit=1)[0]
 
 
 def tables(text):
@@ -40,6 +44,34 @@ def tables(text):
             out.append([r for r in cur if not set(''.join(r)) <= set('-: ')])
             cur = []
     return out
+
+
+def check_main_report(text=None):
+    """Tables of the main report against the appendix tables named in their source comments.
+
+    Columns are matched by header from left to right, because some headers (`p`) repeat. Returns the
+    number of rows compared and the list of errors.
+    """
+    text = text or Path('docs/bao_cao.md').read_text()
+    parts = re.split(r'<!-- source: (\S+) (.+?) -->\n', text)
+    errors = ['table without a source comment'] * len(tables(parts[0]))
+    rows = 0
+    for path, heading, body in zip(parts[1::3], parts[2::3], parts[3::3]):
+        (header, *body_rows), *untagged = tables(body)
+        errors += ['table without a source comment'] * len(untagged)
+        source = set()
+        for src_header, *src_rows in tables(section(heading, Path(path).read_text())):
+            cols, start = [], 0
+            for name in header:
+                if name not in src_header[start:]:
+                    break
+                cols.append(src_header.index(name, start))
+                start = cols[-1] + 1
+            else:
+                source |= {tuple(r[c] for c in cols) for r in src_rows}
+        rows += len(body_rows)
+        errors += [f'{path} {heading}: {r}' for r in body_rows if tuple(r) not in source]
+    return rows, errors
 
 
 def chk(where, cell, value):
@@ -316,6 +348,15 @@ def check_2_12(bk):
                 continue
             a = g(w, c, s, p)
             chk(f'2.12 {r[0]} M{p} {c}', x, a.mean())
+    for r in T[1][1:]:
+        s, w = r[0].split(',')[0], 'm' if 'đúng m' in r[0] else '5'
+        for m, x in zip(('5', '10', '30'), r[1:]):
+            if x:
+                pairs = [(g(w, c, 'lpdual', q)[0], g(w, c, s, q).mean(0))
+                         for c in cl if c.startswith(m + '.') for q in ('10', '20', '30')]
+                sig = [a.mean() - b.mean() for a, b in pairs if W(a, b) < 0.05 / 90]
+                chk(f'2.12 count {r[0]} m{m}', x.split('/')[0], sum(d < 0 for d in sig))
+                chk(f'2.12 no GNN win {r[0]} m{m}', '0', sum(d > 0 for d in sig))
     for r in T[2][1:]:
         m = r[0].split('= ')[1]
         for p, x in zip(('10', '20', '30'), r[1:]):
@@ -340,6 +381,29 @@ def check_2_12(bk):
                 assert r[j] == f'{sum((x < 0.05 and y > 0 for x, y in q))}/{sum((x < 0.05 and y < 0 for x, y in q))}', (m, p, r[j], q)
                 n[0] += 1
 
+    # equal time: reference values also raised by this run, the tables above keep theirs
+    D = J('gnn_orlib_equal_time_grow.json')
+    E = {}
+    for c, rs in D.items():
+        a = np.array([[[r[f'gnn_lp_s{s}'][k] for r in rs] for s in range(5)] for k in ('30', 'lpdual@30', 'lpdual@30+')])
+        E[c] = a[..., 0].mean(1), 100 * (1 - a[..., 1].mean(1) / seen(rs, best[c]))
+    for r in T[4][1:]:
+        cs = [c for c in E if c == r[0] or r[0] == f"gộp m = {c.split('.')[0]}"]
+        sec, gap = (np.concatenate([E[c][i] for c in cs], axis=1) for i in (0, 1))
+        d, d2 = gap[1] - gap[0], gap[2] - gap[0]
+        for x, y in zip(r[1:], (sec[0].mean(), sec[1].mean(), gap[0].mean(), gap[1].mean(), d.mean(), W(d, 0 * d),
+                                gap[2].mean(), d2.mean(), W(d2, 0 * d2)), strict=True):
+            chk(f'2.12 equal time {r[0]}', x, y)
+        if len(cs) == 1:
+            chk(f'2.12 equal time {r[0]} not significant', '0', min(W(d, 0 * d), W(d2, 0 * d2)) < 0.05 / 6)
+    for r in T[5][1:]:  # same run, lpdual not capped at the time of gnn_lp
+        full = np.array([x['lpdual']['30'] for x in D[r[0]]])
+        sec, gap = E[r[0]]
+        a = 100 * (1 - full[:, 1] / seen(D[r[0]], best[r[0]]))
+        d = a - gap[0]
+        for x, y in zip(r[1:], (sec[0].mean(), full[:, 0].mean(), gap[0].mean(), a.mean(), d.mean(), W(d, 0 * d)), strict=True):
+            chk(f'2.12 uncapped {r[0]}', x, y)
+
 
 if __name__ == '__main__':
     best = read_results(Path('data/orlib/mkcbres.txt'))[0]
@@ -349,4 +413,7 @@ if __name__ == '__main__':
     check_2_11(best)
     check_2_12(best)
     print(f'{n[0]} cells checked, {n[1]} mismatches')
-    sys.exit(n[1] > 0)
+    rows, errors = check_main_report()
+    print(*[f'MISMATCH docs/bao_cao.md {e}' for e in errors], sep='\n', end='\n' if errors else '')
+    print(f'{rows} main report rows checked, {len(errors)} mismatches')
+    sys.exit(n[1] > 0 or bool(errors))

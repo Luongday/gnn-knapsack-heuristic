@@ -1,5 +1,7 @@
 # Báo cáo kết quả âm: GNN/RL không vượt được heuristic tham lam trên 0/1 Knapsack
 
+*Phụ lục A của [báo cáo chính](bao_cao.md).*
+
 *Ngày: 2026-10-23, kiểm toán lại số liệu 2026-12-31 · Nhánh: `dev` · Phần cứng: RTX 5060 Laptop 8 GB, WSL2 4 CPU*
 
 > **Hiệu chỉnh 2026-12-31.** Đối chiếu lại từng số với kết quả đã lưu:

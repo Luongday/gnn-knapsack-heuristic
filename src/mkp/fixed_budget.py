@@ -42,6 +42,7 @@ All models so far were trained on n = 50. Question: does the loss of gnn_lp come
     python -m src.mkp.fixed_budget --data data/mkp/test_n100_m30 --budget 5 --out F \\
         --models gnn_lp_s0=results/MKP/gnn_lp_m30_s0.pt ...
     python -m src.mkp.fixed_budget --report F ...
+    python -m src.mkp.fixed_budget --report F --against G   # second test of the third run
 """
 from __future__ import annotations
 
@@ -53,7 +54,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import t as student, ttest_1samp, wilcoxon
+from scipy.stats import t as student, ttest_1samp, ttest_ind, wilcoxon
 
 from src.mkp.ablation import load
 from src.mkp.core_highspy import CPU, MODELS, init_worker
@@ -103,6 +104,23 @@ def report(name, rows, best):
     return d
 
 
+def compare(name, new, old, best):
+    """Two runs on the same instances: mean gap per training seed, two-sided Welch t-test.
+
+    Positive differences favour the models of `new`. Returns (gaps new, gaps old, change of lpdual, p)."""
+    assert len(new) == len(old) == len(best)
+    opt = np.array([max(b, *(s[-1][2] for r in rs for s in r.values())) for *rs, b in zip(new, old, best)])
+
+    def gaps(rows):
+        g = {s: 100 * (1 - np.array([r[s][-1][2] for r in rows]) / opt).mean() for s in rows[0]}
+        return g.pop("lpdual"), np.array(list(g.values()))
+    (lp_new, a), (lp_old, b) = gaps(new), gaps(old)
+    p = ttest_ind(a, b, equal_var=False).pvalue
+    print(f"{name}: gap gnn_lp {a.mean():.4f} against {b.mean():.4f}, difference {b.mean() - a.mean():+.4f}, "
+          f"Welch p {p:.2g}; lpdual {lp_new:.4f} against {lp_old:.4f}", flush=True)
+    return a, b, lp_old - lp_new, p
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", nargs="+", default=[], help="instance directories")
@@ -112,10 +130,14 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--report", type=Path, nargs="+", default=[], help="only report saved runs")
+    ap.add_argument("--against", type=Path, help="compare the training seeds of each --report run with this run")
     args = ap.parse_args()
     for f in args.report:
         for name, rows in json.loads(f.read_text()).items():
-            report(name, rows, load(name)[1])
+            best = load(name)[1]
+            report(name, rows, best)
+            if args.against:
+                compare(name, rows, json.loads(args.against.read_text())[name], best)
     if not args.data:
         return
     if not (args.budget and args.models and args.out):

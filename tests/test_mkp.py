@@ -526,3 +526,8 @@ def test_fixed_budget(capsys, monkeypatch):
     rows = [{"lpdual": [[0, 1.0, 90]], "gnn_lp_s0": [[0, 1.0, 99]], "gnn_lp_s1": [[0, 1.0, 97]]}] * 3
     d = fb.report("tests", rows, [100] * 3)
     assert d == pytest.approx([8.0] * 3) and "+8.0000" in capsys.readouterr().out
+    # second run on the same instances: gaps 5 and 7 against 1 and 3, and lpdual is 2 points worse
+    old = [{"lpdual": [[0, 1.0, 88]], "gnn_lp_s2": [[0, 1.0, 95]], "gnn_lp_s3": [[0, 1.0, 93]]}] * 3
+    a, b, change, p = fb.compare("tests", rows, old, [100] * 3)
+    assert a == pytest.approx([1, 3]) and b == pytest.approx([5, 7]) and change == pytest.approx(2)
+    assert p == pytest.approx(0.1056, abs=1e-3)  # t = 4 / sqrt(2), 2 degrees of freedom

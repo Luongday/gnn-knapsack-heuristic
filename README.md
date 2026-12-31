@@ -31,6 +31,8 @@ luồng ở cả hai phía, 3 lượt đo), nó thắng HiGHS có warm start, tr
 khoảng 15–35 ms, còn ở 10.100 và 5.250 nó kéo dài tới vài giây. Lợi thế của GNN bên trong core-ILP lặp lại qua 5 seed nhưng nhỏ: 0.02% (cửa sổ
 20, chỉ n50) và 0.04–0.11% (cửa sổ 10) trên dữ liệu tự sinh với m = 5, tối đa 0.13% với m = 10 và 30. Trên 9 lớp
 OR-Library, không GNN nào hơn khóa LP có ý nghĩa sau Bonferroni; GNN không có LP features kém rõ ở hầu hết các lớp.
+Với cùng một ngân sách thời gian trên sáu bộ test mới (n = 100–500, m = 10 và 30, 200 instance mỗi bộ), GNN có LP features không hơn khóa LP
+có ý nghĩa ở lớp nào và kém có ý nghĩa ở hai lớp (n = 250 và 500, m = 10).
 
 Báo cáo đầy đủ:
 
@@ -108,7 +110,7 @@ Toàn bộ pipeline MKP nằm trong `src/mkp/` và chạy xong trong khoảng 30
 ```bash
 P=python
 $P -m src.mkp.mkp                                            # self-check
-$P -m pytest tests/test_mkp.py -q                            # 99 test, CPU
+$P -m pytest tests/test_mkp.py -q                            # 100 test, CPU
 $P -m src.mkp.generate data/mkp/train     --count 1000 --n 50  --m 5 --seed 0
 $P -m src.mkp.generate data/mkp/val       --count 200  --n 50  --m 5 --seed 1
 $P -m src.mkp.generate data/mkp/test_n50  --count 200  --n 50  --m 5 --seed 2

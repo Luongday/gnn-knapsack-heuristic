@@ -65,7 +65,7 @@ với năm mô hình của Rezoug và cộng sự, so theo gap trung bình từn
 Senju và Toyoda [1] đưa ra greedy sớm cho bài toán nhiều ràng buộc. Pirkul [2] dùng giá đối ngẫu để gộp các ràng buộc. Puchinger, Raidl và
 Pferschy [3, 4] chứng minh rằng với hiệu quả đối ngẫu e, item có e > 1 nhận giá trị LP bằng 1, item có e < 1 nhận 0, còn mọi item phân
 số có e = 1. Họ cũng cho thấy CPLEX chạy trên core cho kết quả trung bình tốt hơn CPLEX chạy trên bài toán đầy đủ ở cùng thời gian,
-với giới hạn từ 5 tới 500 giây (n = 500; đọc từ bản preprint 2007 của [4]). Dokka, Letchford và Mansoor [5] sắp item theo nghiệm LP rồi theo reduced cost, đạt gap 0.999% trên lớp 5.100; đây là
+với giới hạn từ 5 tới 500 giây (n = 500; mục 4.1 của [4]). Dokka, Letchford và Mansoor [5] sắp item theo nghiệm LP rồi theo reduced cost, đạt gap 0.999% trên lớp 5.100; đây là
 tiền lệ gần nhất của khoá `lpdual` dùng ở đây (0.97% trên cùng lớp). Vì vậy khoá LP và hiệu ứng core là kết quả đã có. Chúng tôi dùng chúng làm
 baseline và xác nhận lại hiệu ứng core với một solver hiện nay, ở ngân sách ngắn hơn nhiều.
 
@@ -444,7 +444,7 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 
 **So với tài liệu**
 
-- Chúng tôi chưa đọc được bài tiếp theo của nhóm Rezoug (doi 10.1142/S1793830924501088) và bản in của [4] (chỉ đọc bản preprint 2007). Hai nguồn này có thể thay đổi
+- Chúng tôi chưa đọc được bài tiếp theo của nhóm Rezoug (doi 10.1142/S1793830924501088). Bài này có thể thay đổi
   phần đóng góp ở §1.3.
 
 ## 7. Tái lập

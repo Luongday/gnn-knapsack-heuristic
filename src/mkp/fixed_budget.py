@@ -16,6 +16,16 @@ Fixed before the run (2026-12-31), after seeing the OR-Library results:
 - reference: best value seen by any method or by the generator, because the optima are not proven.
 Everything else in the saved steps (single windows, single seeds, pooled classes) is exploratory.
 
+Second run, m = 10 only, fixed on 2026-12-31 before its training and after seeing the first run.
+In the first run gnn_lp was worse at n = 250 and 500, but mostly because of two of the five
+training seeds. Question: does the result hold for the training procedure, not only for those models?
+- models: ten new training seeds, 5 to 14, same data and settings, no selection, none dropped;
+- data: 200 new instances per class, n = 100, 250, 500 (generator seed 1000 * m + n + 1);
+- budget: 2 s, same loop;
+- test: mean difference per training seed (over instances), two-sided one-sample t-test over the ten
+  seeds, Bonferroni over the three classes (0.05/3 = 0.0167). The instance-level Wilcoxon of the first
+  run is reported next to it. The five old models are not pooled with the new ones.
+
     python -m src.mkp.fixed_budget --data data/mkp/test_n100_m30 --budget 5 --out F \\
         --models gnn_lp_s0=results/MKP/gnn_lp_m30_s0.pt ...
     python -m src.mkp.fixed_budget --report F ...
@@ -30,7 +40,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import t as student, wilcoxon
+from scipy.stats import t as student, ttest_1samp, wilcoxon
 
 from src.mkp.ablation import load
 from src.mkp.core_highspy import CPU, MODELS, init_worker
@@ -69,12 +79,14 @@ def report(name, rows, best):
     sec = {s: np.mean([r[s][-1][1] for r in rows]) for s in rows[0]}
     model = np.mean([gap[s] for s in seeds], axis=0)
     d = np.round(gap["lpdual"] - model, 9)
+    per_seed = [(gap["lpdual"] - gap[s]).mean() for s in seeds]
     half = student.ppf(0.975, len(d) - 1) * d.std(ddof=1) / len(d) ** 0.5
     print(f"{name}: {len(d)} instances, {sec['lpdual']:.2f} s against {np.mean([sec[s] for s in seeds]):.2f} s, "
           f"gap lpdual {gap['lpdual'].mean():.4f} gnn_lp {model.mean():.4f}, difference {d.mean():+.4f} "
           f"+- {half:.4f}, gnn_lp better/worse {(d > 0).sum()}/{(d < 0).sum()}, "
-          f"p {wilcoxon(d).pvalue if d.any() else 1.0:.2g}; per seed "
-          + " ".join(f"{(gap['lpdual'] - gap[s]).mean():+.4f}" for s in seeds), flush=True)
+          f"p {wilcoxon(d).pvalue if d.any() else 1.0:.2g}, "
+          f"p over seeds {ttest_1samp(per_seed, 0).pvalue:.2g}; per seed "
+          + " ".join(f"{x:+.4f}" for x in per_seed), flush=True)
     return d
 
 

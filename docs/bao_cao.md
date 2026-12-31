@@ -16,7 +16,7 @@ instance. Có ba kết quả chính:
    trăm. Trên chín lớp OR-Library, không phép so nào trong 90 phép so cho thấy GNN hơn sau hiệu chỉnh Bonferroni.
    Khi khoá cổ điển chỉ được dùng thời gian của GNN (sáu lớp, cửa sổ 30 item), không lớp nào khác nhau có ý nghĩa sau Bonferroni. Khi nó được chạy hết cửa sổ,
    nó hơn GNN ở cả ba lớp m = 10. Trong một phép so có thiết kế cố định trước khi chạy (sau khi đã thấy kết quả OR-Library), với cùng một ngân sách thời gian trên sáu bộ test mới, GNN không hơn có ý nghĩa ở lớp nào và kém có ý nghĩa ở hai lớp
-   (n = 250 và 500, m = 10).
+   (n = 250 và 500, m = 10). Lặp lại với mười seed train mới và dữ liệu mới, GNN kém ở cả ba lớp m = 10 (0.017–0.029 điểm phần trăm).
 2. **Core-ILP cổ điển hơn HiGHS ở cùng thời gian trong phần lớn phạm vi đã đo.** Trên dữ liệu tự sinh, nó hơn ở 19/20 phép so,
    từ 12 ms tới 0.9 s. Trên OR-Library, phạm vi phụ thuộc lớp: chỉ khoảng 15–35 ms ở 5.100, nhưng tới vài giây ở 10.100 và 5.250.
 3. **Greedy Senju–Toyoda thuần có gap nhỏ hơn cả năm mô hình học của Rezoug và cộng sự (2022)** trên cả chín lớp OR-Library
@@ -40,7 +40,7 @@ nên có lý do để kỳ vọng mô hình học được thứ tự tốt hơn
 
 Các giả thuyết dưới đây được viết lại ở dạng kiểm chứng được sau khi đã có dữ liệu; chúng không được đăng ký trước. Trong Phụ
 lục B §2.12, một phần phép so được chọn trước lần chạy đầu và phần còn lại được thêm sau; phụ lục ghi rõ phần nào.
-Phép so cùng ngân sách (Phụ lục B §2.13) có thiết kế được commit trước khi chạy, sau khi đã thấy kết quả OR-Library.
+Phép so cùng ngân sách (Phụ lục B §2.13) có thiết kế được commit trước khi chạy, sau khi đã thấy kết quả OR-Library. Lượt lặp lại với seed mới (§2.14) cũng vậy, sau khi đã thấy §2.13.
 
 - **H1.** Điểm item do GNN hoặc RL xuất ra cho nghiệm tốt hơn khoá tham lam cổ điển mạnh nhất, khi dùng cùng thủ tục giải mã.
 - **H2.** Core-ILP với khoá cổ điển cho nghiệm tốt hơn HiGHS dừng ở cùng thời gian.
@@ -122,17 +122,17 @@ Bước tìm kiếm nhận khoá bất kỳ. Nhờ vậy khoá học được v�
   n = 100: 200 instance test.
 - **MKP tự sinh** theo Chu và Beasley [26]: 200 instance test cho mỗi cỡ n = 50 và n = 100, m = 5, thêm hai tập n = 50 với m = 10 và 30.
 - **OR-Library** [26]: 270 instance, chín lớp m.n với m ∈ {5, 10, 30} và n ∈ {100, 250, 500}, 30 instance mỗi lớp.
-- **Bộ test cùng ngân sách**: 200 instance mới mỗi lớp, n ∈ {100, 250, 500} và m ∈ {10, 30}, cùng kiểu sinh Chu–Beasley. Chỉ dùng cho Bảng 7b.
+- **Bộ test cùng ngân sách**: 200 instance mới mỗi lớp, n ∈ {100, 250, 500} và m ∈ {10, 30}, cùng kiểu sinh Chu–Beasley. Chỉ dùng cho Bảng 7b. Bảng 7c dùng thêm ba bộ mới khác với m = 10.
 
 ### 3.5 Quy tắc đánh giá
 
 - **Chỉ số.** Ratio = giá trị nghiệm / giá trị tối ưu; gap = 1 − ratio, tính theo %. Ở lớp OR-Library chưa biết tối ưu và ở bộ test cùng ngân sách, mốc là giá trị tốt nhất đã
   thấy.
 - **Thống kê.** So theo cặp trên từng instance bằng Wilcoxon signed-rank hai phía. Với nhiều seed trên OR-Library, lấy trung bình qua seed trước rồi mới
-  kiểm định, nên đơn vị là instance. Hiệu chỉnh Bonferroni được nêu ở nơi áp dụng.
+  kiểm định, nên đơn vị là instance. Riêng Bảng 7c lấy seed làm đơn vị (t-test một mẫu trên hiệu trung bình của từng seed). Hiệu chỉnh Bonferroni được nêu ở nơi áp dụng.
 - **Thời gian.** CPU, gồm cả LP và chạy mô hình; riêng thời gian greedy của `gnn` và `gnn_lp` ở Bảng 4 chưa gồm bước giải mã cuối. Các phép so với HiGHS ở §4.4 dùng highspy 1.16.1, một luồng ở cả hai phía. Trên dữ liệu tự sinh, HiGHS
   được chạy lại với giới hạn đúng bằng thời gian core-ILP vừa dùng trên cùng instance. Trên OR-Library, chúng tôi lấy nghiệm HiGHS đang giữ tại thời điểm đó trong một lần chạy
-  dài; nếu chưa có nghiệm thì tính giá trị 0. Phép so cùng thời gian giữa `gnn_lp` và `lpdual` (§4.3) giới hạn `lpdual` bằng thời gian `gnn_lp` vừa dùng, không có chiều ngược lại; Bảng 7b cho cả hai khoá cùng một ngân sách cố định. "warm" là HiGHS được cho nghiệm greedy lpdual làm điểm xuất phát.
+  dài; nếu chưa có nghiệm thì tính giá trị 0. Phép so cùng thời gian giữa `gnn_lp` và `lpdual` (§4.3) giới hạn `lpdual` bằng thời gian `gnn_lp` vừa dùng, không có chiều ngược lại; Bảng 7b và 7c cho cả hai khoá cùng một ngân sách cố định. "warm" là HiGHS được cho nghiệm greedy lpdual làm điểm xuất phát.
 - **Siêu tham số.** Checkpoint MKP chọn trên tập validation. Cỡ cửa sổ M không được chọn trên tập test: mọi M đã đo đầy đủ đều có trong phụ lục.
 
 ## 4. Kết quả
@@ -286,6 +286,19 @@ nghĩa là `gnn_lp` tốt hơn. In đậm: có ý nghĩa sau Bonferroni (ngưỡ
 
 *Lệnh: `src.mkp.fixed_budget`. File: `results/MKP/fixed_budget_m*.json`. Phụ lục B §2.13.*
 
+**Bảng 7c.** Lặp lại phép so ở Bảng 7b cho m = 10 với mười seed train mới và 200 instance mới mỗi lớp. Seed là đơn vị kiểm định. In đậm: có ý nghĩa sau Bonferroni (ngưỡng 0.0167 cho ba phép so).
+
+<!-- source: docs/mkp_result.md ### 2.14 -->
+| lớp | hiệu, trung bình 10 seed | KTC 95% qua seed | p qua seed | số seed có hiệu âm | hiệu, seed kém nhất | hiệu, seed tốt nhất |
+|---|---|---|---|---|---|---|
+| n = 100, m = 10 | **−0.0269** | ±0.0106 | 3e-4 | 9 | −0.0398 | +0.0087 |
+| n = 250, m = 10 | **−0.0288** | ±0.0064 | 3e-6 | 10 | −0.0378 | −0.0079 |
+| n = 500, m = 10 | **−0.0174** | ±0.0020 | 9e-9 | 10 | −0.0204 | −0.0104 |
+
+*Lệnh: `src.mkp.fixed_budget`. File: `results/MKP/fixed_budget_m10_run2.json`. Phụ lục B §2.14.*
+
+- **Kết quả ở m = 10 lặp lại với seed mới.** Lượt đầu, phần kém đến chủ yếu từ hai trong năm seed. Lượt hai, có thiết kế được commit trước khi train, cho `gnn_lp` kém ở cả ba lớp, kể cả n = 100 là lớp mà lượt đầu không thấy khác biệt.
+  Mức kém nhỏ: 0.017–0.029 điểm. Phần kém nằm ở cửa sổ core-ILP, không ở greedy (thăm dò, Phụ lục B §2.14).
 - **Cùng ngân sách, `gnn_lp` không hơn có ý nghĩa ở lớp nào** và kém có ý nghĩa ở n = 250 và 500 với m = 10. Ở hai lớp này hiệu âm ở cả 5 seed, nhưng chỉ 3/5 seed có p < 0.05 và mức kém dao động từ 0.001 tới 0.033 điểm. Nếu bỏ hai seed kém nhất (tính sau khi thấy số liệu), hiệu còn −0.007 và −0.005, không qua ngưỡng. Bốn lớp còn lại không có
   khác biệt có ý nghĩa; đây không phải bằng chứng hai bên bằng nhau. Khoảng tin cậy còn cho phép `gnn_lp` hơn tới 0.032 điểm ở n = 100, m = 30.
 - **Có lợi thế, nhưng nhỏ và không ổn định.** Trên dữ liệu tự sinh m = 5, `gnn_lp` hơn 0.11 và 0.04 điểm phần trăm với M = 10, hơn 0.02 với M = 20 ở n50. Khi train và
@@ -419,14 +432,15 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 **Ngoại suy**
 
 - GNN cho MKP chỉ train ở n = 50, còn OR-Library có n tới 500.
-- Phép so cùng ngân sách giữa GNN và `lpdual` (Bảng 7b) chỉ có một ngân sách cho mỗi m, một lịch cửa sổ và một lượt đo, và không có lớp m = 5. Kết quả phụ thuộc seed train; phép kiểm định chỉ nói về 5 mô hình đã train.
+- Phép so cùng ngân sách giữa GNN và `lpdual` (Bảng 7b, 7c) chỉ có một ngân sách cho mỗi m, một lịch cửa sổ và một lượt đo cho mỗi bộ test, và không có lớp m = 5. Mức chênh phụ thuộc seed train. Với m = 30, phép kiểm định chỉ nói về 5 mô hình đã train;
+  với m = 10, mười seed mới cho kết luận về quy trình train, trên cùng một tập train.
 - Core-ILP mới được so với HiGHS ở ba trong chín lớp OR-Library. Chưa thử solver thương mại như CPLEX hay Gurobi.
 - Mọi dữ liệu MKP theo một kiểu sinh (Chu–Beasley). 0/1 knapsack mới thử hai họ dữ liệu, n tối đa 210.
 
 **Thống kê**
 
 - Mỗi lớp OR-Library có 30 instance, nên lực kiểm định thấp với chênh lệch nhỏ.
-- Các p in trong mọi bảng đều chưa hiệu chỉnh; chỉ số đếm ở Bảng 7 và phần in đậm ở Bảng 7b đã hiệu chỉnh. Một số phép so được thêm sau khi thấy dữ liệu.
+- Các p in trong mọi bảng đều chưa hiệu chỉnh; chỉ số đếm ở Bảng 7 và phần in đậm ở Bảng 7b và 7c đã hiệu chỉnh. Một số phép so được thêm sau khi thấy dữ liệu.
 
 **So với tài liệu**
 
@@ -437,7 +451,7 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 
 - **Môi trường.** `requirements-lock.txt` ghi đúng phiên bản đã dùng (Python 3.14). Lệnh cài nằm trong README.
 - **Lệnh đầy đủ** cho từng bảng: Phụ lục A §7 và Phụ lục B, mục "Tái tạo".
-- **Kiểm tra số liệu.** `python -m src.mkp.check_tables` tính lại các ô trong bảng §2–2.13 của Phụ lục B từ kết quả đã lưu, trừ số trích từ Rezoug và cộng sự và dòng exact, rồi kiểm tra mọi bảng của báo cáo này trùng với
+- **Kiểm tra số liệu.** `python -m src.mkp.check_tables` tính lại các ô trong bảng §2–2.14 của Phụ lục B từ kết quả đã lưu, trừ số trích từ Rezoug và cộng sự và dòng exact, rồi kiểm tra mọi bảng của báo cáo này trùng với
   phụ lục. Bước thứ hai cũng chạy trong bộ test và không cần `results/`.
 - **Phần không được kiểm tra tự động.** Bảng của Phụ lục A được đối chiếu bằng tay với đầu ra của `audit_kp01.py`, `greedy_equivalence.py` và `time_kp01.py`. Các số trong văn xuôi cũng
   không được kiểm tra tự động.

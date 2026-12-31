@@ -1,4 +1,4 @@
-"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.12) from saved results.
+"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.13) from saved results.
 
 Not recomputed: numbers quoted from Rezoug et al. and the exact-solver row of section 2.
 
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import wilcoxon
+from scipy.stats import t as student, wilcoxon
 
 from src.mkp.ablation import load
 from src.mkp.gnn_orlib import seen
@@ -405,6 +405,32 @@ def check_2_12(bk):
             chk(f'2.12 uncapped {r[0]}', x, y)
 
 
+def check_2_13():
+    """One fixed budget for both keys, on new test sets."""
+    D = {k: v for m in (10, 30) for k, v in J(f'fixed_budget_m{m}.json').items()}
+    T = tables(section('### 2.13'))
+    for r, r2 in zip(T[0][1:], T[1][1:], strict=True):
+        assert r[0] == r2[0]
+        size, m = re.findall(r'\d+', r[0])
+        name = f'data/mkp/test_n{size}_m{m}'
+        # key x instance x (greedy, first window, end) x (window, seconds, value); seeds after lpdual
+        a = np.array([[[x[k][i] for i in (0, 1, -1)] for x in D[name]] for k in ['lpdual'] + [f'gnn_lp_s{s}' for s in range(5)]])
+        gap = 100 * (1 - a[..., 2] / np.maximum(load(name)[1], a[:, :, 2, 2].max(0))[:, None])
+        seeds = gap[0] - gap[1:]
+        d = np.round(seeds.mean(0), 9)
+        p = [W(x, 0 * x) for x in d.T]
+        half = student.ppf(0.975, len(d) - 1) * d[:, 2].std(ddof=1) / len(d) ** 0.5
+        better, worse = r[7].split('/')
+        for x, y in zip(r[2:5] + [r[5].strip('±'), r[6], better, worse],
+                        (gap[0, :, 2].mean(), gap[1:, :, 2].mean(), d[:, 2].mean(), half, p[2],
+                         (d[:, 2] > 0).sum(), (d[:, 2] < 0).sum()), strict=True):
+            chk(f'2.13 {r[0]}', x, y)
+        end = seeds[..., 2].mean(1)
+        for x, y in zip(r2[1:], (d[:, 0].mean(), p[0], a[0, :, 1, 1].mean(), a[1:, :, 1, 1].mean(),
+                                 d[:, 1].mean(), p[1], end.min(), end.max()), strict=True):
+            chk(f'2.13 exploratory {r[0]}', x, y)
+
+
 if __name__ == '__main__':
     best = read_results(Path('data/orlib/mkcbres.txt'))[0]
     check_2_to_2_7()
@@ -412,6 +438,7 @@ if __name__ == '__main__':
     check_2_9_and_2_10(best)
     check_2_11(best)
     check_2_12(best)
+    check_2_13()
     print(f'{n[0]} cells checked, {n[1]} mismatches')
     rows, errors = check_main_report()
     print(*[f'MISMATCH docs/bao_cao.md {e}' for e in errors], sep='\n', end='\n' if errors else '')

@@ -531,3 +531,24 @@ def test_fixed_budget(capsys, monkeypatch):
     a, b, change, p = fb.compare("tests", rows, old, [100] * 3)
     assert a == pytest.approx([1, 3]) and b == pytest.approx([5, 7]) and change == pytest.approx(2)
     assert p == pytest.approx(0.1056, abs=1e-3)  # t = 4 / sqrt(2), 2 degrees of freedom
+
+    # fourth run: wait for a calm machine, repeated lpdual, random order, tests between groups
+    monkeypatch.setattr(fb, "FASTEST", {})
+    fb.calm(*insts[0])
+    assert 0 < fb.FASTEST[insts[0][0].shape] < 1
+    fb.FASTEST[insts[0][0].shape] = 1e-9  # never calm: all tries are used and the last one counts
+    runs = []
+    monkeypatch.setattr(fb, "anytime", lambda *a: runs.append(a) or len(runs))
+    assert not fb.calm(*insts[0]) and fb.calm_anytime(lp_dual_key, insts[0], 1.0, tries=3, patience=0) == 3
+    monkeypatch.undo()
+    monkeypatch.setattr(fb, "FASTEST", {})
+    monkeypatch.setattr(fb, "MODELS", {f"gnn_lp_s{k}": (gnn.MKPGNN(2, 2, 8, 1).eval(), True) for k in (0, 1)})
+    r = fb.run_instance(insts[0], budget=1.0, repeats=3)
+    assert list(r) == ["lpdual_r0", "lpdual_r1", "lpdual_r2", "gnn_lp_s0", "gnn_lp_s1"]
+    assert r["lpdual_r0"][-1][2] == r["lpdual_r2"][-1][2] == brute_force(*insts[0])
+    row = {k: [[0, 1.0, x]] for k, x in {"lpdual_r0": 98, "lpdual_r1": 96, "gnn_lp_n50_s0": 95, "gnn_lp_n50_s1": 93,
+                                         "gnn_lp_n250_s0": 99, "gnn_lp_n250_s1": 97}.items()}
+    out = fb.report_groups("tests", [row] * 5, [100] * 5)
+    assert {k: round(x[0], 6) for k, x in out.items()} == {("gnn_lp_n250", "gnn_lp_n50"): 4, ("gnn_lp_n250", "lpdual"): 1,
+                                                           ("gnn_lp_n50", "lpdual"): -3}
+    assert out["gnn_lp_n250", "gnn_lp_n50"][1] == pytest.approx(0.1056, abs=1e-3)

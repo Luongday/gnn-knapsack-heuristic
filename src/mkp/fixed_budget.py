@@ -39,17 +39,39 @@ All models so far were trained on n = 50. Question: does the loss of gnn_lp come
   two-sided Welch t-test, same threshold. The two runs are separate, so the change of lpdual between them is
   reported as the size of the run-to-run noise.
 
+Fourth run, m = 10 only, fixed on 2027-01-01 after seeing the third run and before generating its data.
+The third run was disturbed: at n = 100 the greedy step of lpdual, which is fixed work, slowed down from
+2 ms to 14-18 ms in the last three fifths, and lpdual lost far more than the models. lpdual was timed once per
+instance and always first, and the t-test over training seeds treats that one timing as exact. So:
+- models: the ten n = 250 seeds of the third run and the ten n = 50 seeds of the second, none dropped;
+- lpdual is timed five times per instance (--repeats 5), and all 25 runs of an instance are in random order;
+- a timed run, whatever the key, starts when the machine is calm and is repeated (at most five tries, the last
+  one counts) when the machine is not calm right after it. Calm: the best of three greedy lpdual solutions
+  takes less than twice the fastest one seen by that worker for that size. The slowdowns come from the host
+  in bursts of 1-3 s that hit all workers, also with nothing else running under WSL;
+- data: 200 new instances per class, n = 100, 250, 500 (generator seed 1000 * m + n + 2, --highspy --time_limit 0.8);
+- budget: 2 s, same loop;
+- tests: two-sided Welch t-test on the mean gap per training seed or per repeat, threshold 0.05/3 = 0.0167:
+  gnn_lp_n250 against lpdual (main), gnn_lp_n250 against gnn_lp_n50 (second), and gnn_lp_n50 against
+  lpdual (repeats the second run). The Wilcoxon test over instances is reported next to it;
+- the third run is reported too, with its disturbance. No class is rerun because of its result. If the median
+  greedy step of a fifth of a class is above twice the median of the class, that is reported.
+
     python -m src.mkp.fixed_budget --data data/mkp/test_n100_m30 --budget 5 --out F \\
         --models gnn_lp_s0=results/MKP/gnn_lp_m30_s0.pt ...
     python -m src.mkp.fixed_budget --report F ...
     python -m src.mkp.fixed_budget --report F --against G   # second test of the third run
+    python -m src.mkp.fixed_budget --data D ... --budget 2 --repeats 5 --out F \\
+        --models gnn_lp_n250_s0=... gnn_lp_n50_s5=...               # fourth run
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 from functools import partial
+from itertools import combinations
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -78,11 +100,40 @@ def anytime(key, W, v, c, budget, M=30):
         best = max(best, int(v @ x))
 
 
-def run_instance(inst, budget):
-    keys = {"lpdual": lp_dual_key,
+FASTEST = {}  # seconds of a greedy lpdual solution, by instance shape
+
+
+def calm(W, v, c):
+    """Whether the machine runs at normal speed, judged only by fixed work."""
+    t = [time.perf_counter()]
+    for _ in range(3 if W.shape in FASTEST else 500):  # the first call sets the reference
+        greedy(lp_dual_key(W, v, c), W, c)
+        t.append(time.perf_counter())
+    FASTEST[W.shape] = min(np.diff(t).min(), FASTEST.get(W.shape, np.inf))
+    return np.diff(t)[-3:].min() < 2 * FASTEST[W.shape]
+
+
+def calm_anytime(key, inst, budget, tries=5, patience=60.0):
+    """anytime() on a calm machine; the last try counts even if the machine was slow."""
+    for _ in range(tries):
+        end = time.perf_counter() + patience
+        while not calm(*inst) and time.perf_counter() < end:
+            time.sleep(0.2)
+        steps = anytime(key, *inst, budget)
+        if calm(*inst):
+            break
+    return steps
+
+
+def run_instance(inst, budget, repeats=1):
+    """Steps of every key. With repeats > 1, lpdual is timed that many times and the order is random."""
+    keys = {**({f"lpdual_r{k}": lp_dual_key for k in range(repeats)} if repeats > 1 else {"lpdual": lp_dual_key}),
             **{name: (lambda W, v, c, m=m, lp=lp: predict(m, featurize(W, v, c, lp), CPU))
                for name, (m, lp) in MODELS.items()}}
-    return {name: anytime(key, *inst, budget) for name, key in keys.items()}
+    order = np.random.default_rng(inst[1]).permutation(list(keys)) if repeats > 1 else keys
+    run = calm_anytime if repeats > 1 else lambda key, inst, budget: anytime(key, *inst, budget)
+    steps = {str(name): run(keys[name], inst, budget) for name in order}
+    return {name: steps[name] for name in keys}
 
 
 def report(name, rows, best):
@@ -121,11 +172,41 @@ def compare(name, new, old, best):
     return a, b, lp_old - lp_new, p
 
 
+def group_gaps(rows, best):
+    """{group: gap[seed or repeat, instance]}; the group is the key name without _s<k> or _r<k>."""
+    opt = np.array([max(b, *(s[-1][2] for s in r.values())) for r, b in zip(rows, best)])
+    out = {}
+    for s in rows[0]:
+        out.setdefault(re.sub(r"_[rs]\d+$", "", s), []).append(100 * (1 - np.array([r[s][-1][2] for r in rows]) / opt))
+    return {g: np.array(x) for g, x in out.items()}
+
+
+def report_groups(name, rows, best):
+    """Fourth run: every pair of groups. Positive differences favour the first group of the pair."""
+    gap = group_gaps(rows, best)
+    ms = 1000 * np.array([np.median([r[s][0][1] for s in r if s.startswith("lpdual")]) for r in rows])
+    print(f"{name}: greedy step of lpdual, median ms by fifth of the run "
+          + " ".join(f"{np.median(x):.1f}" for x in np.array_split(ms, 5)))
+    for g, x in gap.items():
+        print(f"  {g}: gap {x.mean():.4f}, per seed or repeat {x.mean(1).min():.4f} to {x.mean(1).max():.4f}")
+    out = {}
+    for a, b in combinations(reversed(gap), 2):
+        d = np.round(gap[b].mean(0) - gap[a].mean(0), 9)
+        w = ttest_ind(gap[b].mean(1), gap[a].mean(1), equal_var=False)
+        ci = w.confidence_interval()
+        out[a, b] = d.mean(), w.pvalue
+        print(f"  {a} against {b}: difference {d.mean():+.4f} [{ci.low:+.4f}, {ci.high:+.4f}], Welch p {w.pvalue:.2g}; "
+              f"instances better/worse {(d > 0).sum()}/{(d < 0).sum()}, p {wilcoxon(d).pvalue if d.any() else 1.0:.2g}",
+              flush=True)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", nargs="+", default=[], help="instance directories")
     ap.add_argument("--models", nargs="*", default=[], help="gnn_lp_s<k>=checkpoint.pt")
     ap.add_argument("--budget", type=float, help="seconds per instance and key")
+    ap.add_argument("--repeats", type=int, default=1, help="timings of lpdual per instance; > 1 also randomises the order")
     ap.add_argument("--count", type=int, help="only the first COUNT instances (smoke test)")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", type=Path)
@@ -135,7 +216,7 @@ def main():
     for f in args.report:
         for name, rows in json.loads(f.read_text()).items():
             best = load(name)[1]
-            report(name, rows, best)
+            (report if "lpdual" in rows[0] else report_groups)(name, rows, best)
             if args.against:
                 compare(name, rows, json.loads(args.against.read_text())[name], best)
     if not args.data:
@@ -146,9 +227,9 @@ def main():
     with Pool(args.workers, init_worker, ([s.split("=", 1) for s in args.models],)) as pool:
         for name in args.data:
             insts, best = (x[:args.count] for x in load(name))
-            out[name] = pool.map(partial(run_instance, budget=args.budget), insts, chunksize=1)
+            out[name] = pool.map(partial(run_instance, budget=args.budget, repeats=args.repeats), insts, chunksize=1)
             args.out.write_text(json.dumps(out))
-            report(name, out[name], best)
+            (report if args.repeats == 1 else report_groups)(name, out[name], best)
 
 
 if __name__ == "__main__":

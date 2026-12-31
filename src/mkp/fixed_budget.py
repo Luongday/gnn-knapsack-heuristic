@@ -1,0 +1,108 @@
+"""gnn_lp against lpdual with one fixed time budget for both keys, on new test sets.
+
+The equal-time run of gnn_orlib.py capped lpdual at the time gnn_lp took, and its outcome
+depends on which side is capped. Here neither key sets the time of the other. Both use the same
+loop: greedy, then core-ILP on windows of 30, 40, 50, ... items until 95% of the budget is
+used. The best solution counts. The time includes the LP, the features and the network.
+
+Fixed before the run (2026-12-31), after seeing the OR-Library results:
+- data: 200 new instances per class, n = 100, 250, 500 and m = 10, 30 (seed 1000 * m + n of
+  src.mkp.generate, --highspy --time_limit 0.8);
+- models: gnn_lp trained on n = 50 with the same m, training seeds 0 to 4, no selection;
+- budget: 2 s for m = 10 and 5 s for m = 30, about the mean time of gnn_lp with M = 30 on OR-Library;
+- test: gap averaged over the five seeds per instance, two-sided Wilcoxon against lpdual, one
+  test per class, Bonferroni over the six classes (0.05/6 = 0.0083). The mean difference
+  and its 95% interval are reported for every class, whatever p is;
+- reference: best value seen by any method or by the generator, because the optima are not proven.
+Everything else in the saved steps (single windows, single seeds, pooled classes) is exploratory.
+
+    python -m src.mkp.fixed_budget --data data/mkp/test_n100_m30 --budget 5 --out F \\
+        --models gnn_lp_s0=results/MKP/gnn_lp_m30_s0.pt ...
+    python -m src.mkp.fixed_budget --report F ...
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from functools import partial
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+from scipy.stats import t as student, wilcoxon
+
+from src.mkp.ablation import load
+from src.mkp.core_highspy import CPU, MODELS, init_worker
+from src.mkp.gnn import featurize, predict
+from src.mkp.mkp import greedy, lp_dual_key, solve_highs, subset_ilp
+
+
+def anytime(key, W, v, c, budget, M=30):
+    """[[window size (0 = greedy), seconds since the start, best value so far], ...]"""
+    t0 = time.perf_counter()
+    s = key(W, v, c)
+    best, size, steps = int(v @ greedy(s, W, c)), 0, []
+    while True:
+        steps.append([size, time.perf_counter() - t0, best])
+        if steps[-1][1] >= 0.95 * budget or size == len(v):
+            return steps
+        size = min(size + 10 if size else M, len(v))
+        x = subset_ilp(s, W, v, c, top_m=size, time_limit=budget - (time.perf_counter() - t0),
+                       core=True, solver=solve_highs)
+        assert np.all(W @ x <= c), f"window {size}: infeasible"
+        best = max(best, int(v @ x))
+
+
+def run_instance(inst, budget):
+    keys = {"lpdual": lp_dual_key,
+            **{name: (lambda W, v, c, m=m, lp=lp: predict(m, featurize(W, v, c, lp), CPU))
+               for name, (m, lp) in MODELS.items()}}
+    return {name: anytime(key, *inst, budget) for name, key in keys.items()}
+
+
+def report(name, rows, best):
+    """Print one class; returns gap lpdual - gap gnn_lp per instance (positive: gnn_lp better)."""
+    opt = np.array([max(b, *(s[-1][2] for s in r.values())) for r, b in zip(rows, best)])
+    seeds = [s for s in rows[0] if s != "lpdual"]
+    gap = {s: 100 * (1 - np.array([r[s][-1][2] for r in rows]) / opt) for s in rows[0]}
+    sec = {s: np.mean([r[s][-1][1] for r in rows]) for s in rows[0]}
+    model = np.mean([gap[s] for s in seeds], axis=0)
+    d = np.round(gap["lpdual"] - model, 9)
+    half = student.ppf(0.975, len(d) - 1) * d.std(ddof=1) / len(d) ** 0.5
+    print(f"{name}: {len(d)} instances, {sec['lpdual']:.2f} s against {np.mean([sec[s] for s in seeds]):.2f} s, "
+          f"gap lpdual {gap['lpdual'].mean():.4f} gnn_lp {model.mean():.4f}, difference {d.mean():+.4f} "
+          f"+- {half:.4f}, gnn_lp better/worse {(d > 0).sum()}/{(d < 0).sum()}, "
+          f"p {wilcoxon(d).pvalue if d.any() else 1.0:.2g}; per seed "
+          + " ".join(f"{(gap['lpdual'] - gap[s]).mean():+.4f}" for s in seeds), flush=True)
+    return d
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data", nargs="+", default=[], help="instance directories")
+    ap.add_argument("--models", nargs="*", default=[], help="gnn_lp_s<k>=checkpoint.pt")
+    ap.add_argument("--budget", type=float, help="seconds per instance and key")
+    ap.add_argument("--count", type=int, help="only the first COUNT instances (smoke test)")
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--report", type=Path, nargs="+", default=[], help="only report saved runs")
+    args = ap.parse_args()
+    for f in args.report:
+        for name, rows in json.loads(f.read_text()).items():
+            report(name, rows, load(name)[1])
+    if not args.data:
+        return
+    if not (args.budget and args.models and args.out):
+        ap.error("--data needs --budget, --models and --out")
+    out = {}
+    with Pool(args.workers, init_worker, ([s.split("=", 1) for s in args.models],)) as pool:
+        for name in args.data:
+            insts, best = (x[:args.count] for x in load(name))
+            out[name] = pool.map(partial(run_instance, budget=args.budget), insts, chunksize=1)
+            args.out.write_text(json.dumps(out))
+            report(name, out[name], best)
+
+
+if __name__ == "__main__":
+    main()

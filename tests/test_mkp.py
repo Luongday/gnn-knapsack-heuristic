@@ -493,3 +493,28 @@ def test_gnn_orlib_grow():
     assert out["gnn_lp_s0"]["lpdual@4+"][1] == brute_force(W, v, c)
     assert out["gnn_lp_s1"]["lpdual@4+"] == [0.01, g]
     assert out["gnn_lp_s0"]["lpdual@4"] == [0.01, 0] and "lpdual@4+" not in out["lpdual"]
+
+
+def test_fixed_budget(capsys, monkeypatch):
+    """Both keys get the same budget, keep greedy as a floor and reach the optimum once a window holds all items."""
+    pytest.importorskip("highspy")
+    from src.mkp import fixed_budget as fb
+    W, v, c = inst(*CASES[0])
+    g = int(v @ greedy(lp_dual_key(W, v, c), W, c))
+    steps = fb.anytime(lp_dual_key, W, v, c, budget=5.0, M=4)
+    assert [s[0] for s in steps] == [0, 4, 10] and steps[0][2] == g
+    assert steps[-1][0] == len(v) and steps[-1][2] == brute_force(W, v, c)
+    assert all(a[1] < b[1] and a[2] <= b[2] for a, b in zip(steps, steps[1:]))
+    assert fb.anytime(lp_dual_key, W, v, c, budget=0.0, M=4) == [[0, pytest.approx(0, abs=1), g]]
+    big = inst(200, 10, 0.5, 0)  # a window of 100 items takes far longer than 0.3 s
+    steps = fb.anytime(lp_dual_key, *big, budget=0.3, M=100)
+    assert steps[-1][1] < 2 and len(steps) == 2
+
+    monkeypatch.setattr(fb, "MODELS", {f"gnn_lp_s{k}": (gnn.MKPGNN(2, 2, 8, 1).eval(), True) for k in (0, 1)})
+    insts = [inst(*case) for case in CASES[:3]]
+    rows = [fb.run_instance(i, budget=1.0) for i in insts]
+    assert all(list(r) == ["lpdual", "gnn_lp_s0", "gnn_lp_s1"] for r in rows)
+    # the difference is gap lpdual - gap gnn_lp: positive when the GNN is better
+    rows = [{"lpdual": [[0, 1.0, 90]], "gnn_lp_s0": [[0, 1.0, 99]], "gnn_lp_s1": [[0, 1.0, 97]]}] * 3
+    d = fb.report("tests", rows, [100] * 3)
+    assert d == pytest.approx([8.0] * 3) and "+8.0000" in capsys.readouterr().out

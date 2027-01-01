@@ -563,3 +563,13 @@ def test_two_way_keeps_its_level():
     assert 0.02 < np.mean(np.array(p) < 0.05) < 0.065
     mean, half, p = two_way(1 + 0.01 * rng.normal(size=(10, 60)))
     assert mean == pytest.approx(1, abs=0.01) and half < 0.01 and p < 1e-6
+
+
+def test_rezoug_followup_tables():
+    # Table 9 of the follow-up gives the class means of its Tables 6-8: guards the transcription
+    table9 = [0.26, 0.21, 0.13, 0.34, 0.18, 0.11, 0.18, 0.15, 0.13, 0.76, 0.65, 0.15, 0.52, 0.44, 0.26,
+              0.47, 0.35, 0.26, 1.09, 0.82, 0.39, 1.24, 0.86, 0.39, 1.24, 0.84, 0.57]
+    assert np.abs(orlib.REZOUG_GAML.mean(2).ravel() - table9).max() < 0.01
+    assert orlib.REZOUG_BEST4[0, 0].tolist() == [0, 0, 4.11, 14.71, 3.93]  # class 5.100, tightness 0.25
+    rows = [{"k": i} for i in range(270)]  # class-major, then tightness, ten instances each
+    assert orlib.followup(rows, "k")[1, 2].tolist() == [50, 51, 52, 53, 54]

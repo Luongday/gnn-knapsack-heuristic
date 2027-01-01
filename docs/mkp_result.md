@@ -456,12 +456,52 @@ Với z = 0.80–0.82, gap ở độ chặt 0.25 và 0.50 gần như không đ�
 tăng từ 1.59% lên 2.94–3.61%. Điều này khớp với mẫu lệch của GPR ở trên.
 
 Lưu ý khi đọc số:
-- Bài không cho công thức gap. Gap của ta tính theo giá trị tốt nhất trong `mkcbres.txt`. Các giá
+- Bài 2022 không cho công thức gap; bài 2025 dùng cùng công thức với ta. Gap của ta tính theo giá trị tốt nhất trong `mkcbres.txt`. Các giá
   trị này thấp hơn cột tối ưu trong Table 5 của bài không quá 0.17%, nên không đổi thứ tự.
 - Bước dựng nghiệm trong bài có thể hiểu theo hai cách. Ta dùng cách bỏ qua item không vừa rồi đi
   tiếp. Nếu dừng ở item đầu tiên không vừa, greedy Senju–Toyoda có gap 5.61%. Table 5 khớp cách thứ nhất.
-- Không có điểm từng instance của Rezoug ngoài Table 5, nên không có kiểm định theo cặp với Table 2.
+- Bài 2022 không có điểm từng instance ngoài Table 5, nên không có kiểm định theo cặp với Table 2. Bài 2025 có (bên dưới).
 - Phép thử |điểm − z| là khám phá sau khi thấy kết quả, với z đọc từ hình. Ta không chạy lại mô hình của họ.
+
+**Bài tiếp theo của cùng nhóm (2025).** Rezoug, Bader-El-Den và Boughaci ("Two-step optimization
+algorithm operated by heuristic and machine learning methods", DMAA 17(7), 2450108) dùng lại đặc trưng
+Senju–Toyoda với bốn mô hình (SVR, GPR, BAR, NNR), lấy nghiệm tốt nhất trong bốn rồi đưa vào bước khởi
+tạo và bước sửa nghiệm của một giải thuật di truyền (GAML). Chúng tôi đọc bản in ngày 2027-01-02. Bài so
+GAML với giải thuật di truyền dùng toán tử ngẫu nhiên, với GaPR của bài trước và với số đã công bố. Bài
+không so với greedy trên chính điểm Senju–Toyoda, không so với khoá LP và không báo thời gian chạy.
+
+Table 2–4 của bài cho gap từng instance của nghiệm tốt nhất trong bốn mô hình, trên năm instance đầu
+của mỗi nhóm (135 instance). Nhờ đó so được theo cặp. Gap trung bình (%) theo độ chặt, 45 instance mỗi cột:
+
+| Phương pháp | 0.25 | 0.50 | 0.75 | Tất cả |
+|---|---|---|---|---|
+| Rezoug 2025, tốt nhất trong bốn mô hình | 4.70 | 2.93 | 2.65 | 3.43 |
+| Rezoug 2025, GAML (trung bình 20 lần chạy) | 0.68 | 0.50 | 0.26 | 0.48 |
+| greedy Senju–Toyoda | 5.69 | 3.21 | 1.56 | 3.49 |
+| greedy Senju–Toyoda, dừng ở item không vừa | 9.65 | 4.99 | 2.42 | 5.69 |
+| **greedy lpdual** | 1.24 | 0.62 | 0.36 | **0.74** |
+
+Số instance mà khoá greedy tốt hơn quá 0.1 điểm / lệch không quá 0.1 / kém hơn quá 0.1 so với
+nghiệm tốt nhất trong bốn mô hình:
+
+| Khoá | 0.25 | 0.50 | 0.75 | Tất cả |
+|---|---|---|---|---|
+| greedy Senju–Toyoda | 8 / 25 / 12 | 0 / 27 / 18 | 43 / 0 / 2 | 51 / 52 / 32 |
+| greedy Senju–Toyoda, dừng ở item không vừa | 1 / 0 / 44 | 0 / 1 / 44 | 28 / 2 / 15 | 29 / 3 / 103 |
+| greedy lpdual | 41 / 0 / 4 | 43 / 0 / 2 | 45 / 0 / 0 | 129 / 0 / 6 |
+
+- Cách đọc "bỏ qua item không vừa" được củng cố: ở độ chặt 0.25 và 0.50, greedy Senju–Toyoda khớp kết quả
+  của họ trong phạm vi 0.1 điểm ở 52 trên 90 instance. Nếu dừng ở item không vừa thì chỉ khớp 1 trên 90.
+- Nghiệm tốt nhất trong bốn mô hình có gap trung bình gần bằng greedy thuần (3.43% so với 3.49%). Greedy kém
+  0.06 điểm theo trung bình nhưng tốt hơn ở nhiều instance hơn; Wilcoxon p = 0.016 nghiêng về greedy.
+  Hai thước đo trái chiều, nên không kết luận bên nào tốt hơn.
+- Phần lợi về trung bình đến từ bốn instance có gap đúng bằng 0, đều do NNR (n = 100, độ chặt 0.25).
+  NNR của bài dùng trọng số theo khoảng cách nên trả lại đúng nhãn của item đã train. Có thể bốn instance
+  này nằm trong tập train, nhưng bài không ghi tập train gồm instance nào. Bỏ bốn instance đó (tính sau khi
+  thấy số), greedy tốt hơn 0.17 điểm (p = 0.0017).
+- Greedy `lpdual` tốt hơn nghiệm tốt nhất trong bốn mô hình 2.69 điểm, ở 129 trên 135 instance (p = 5e-22).
+- GAML có gap nhỏ hơn một lần greedy `lpdual`, nhưng nó là tìm kiếm lặp 200–1000 vòng và bài không báo thời
+  gian. Không có số để so ở cùng thời gian, và bài không cho biết phần nào của gap đến từ mô hình học.
 
 ### 2.9 OR-Library 5.100: HiGHS cần bao lâu để tới tối ưu
 

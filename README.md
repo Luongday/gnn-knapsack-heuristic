@@ -201,7 +201,7 @@ src/
 │   ├── anytime.py    # đường ratio–thời gian, core-ILP so với HiGHS cùng thời gian
 │   ├── core_highspy.py  # core-ILP so với highspy một luồng, cùng thời gian, có warm start
 │   ├── seeds.py      # tổng hợp so sánh theo cặp qua nhiều seed train
-│   ├── orlib.py      # khoá greedy trên OR-Library, so với Rezoug et al. (2022)
+│   ├── orlib.py      # khoá greedy trên OR-Library, so với Rezoug et al. (2022, 2025)
 │   ├── time_to_opt.py  # thời gian HiGHS tới tối ưu trên OR-Library, so với core-ILP
 │   ├── ablation.py     # core-ILP với điểm ngẫu nhiên, cửa sổ ngẫu nhiên
 │   ├── gnn_orlib.py    # GNN có và không có LP features trên OR-Library, 5 seed

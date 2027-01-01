@@ -48,7 +48,7 @@ Phép so cùng ngân sách (Phụ lục B §2.13) có thiết kế được comm
 - **H3.** Các mô hình học đã công bố cho MKP hơn greedy thuần dùng chính đặc trưng của chúng.
 
 Trả lời ngắn: H1 không được ủng hộ, trừ một số lợi thế nhỏ nêu ở §4.1 và §4.3. H2 được ủng hộ trong phạm vi nêu ở §4.4. H3 không đúng
-với năm mô hình của Rezoug và cộng sự, so theo gap trung bình từng lớp và dưới giả định về bước dựng nghiệm ở §4.2; chúng tôi chưa kiểm tra mô hình nào khác.
+với năm mô hình của Rezoug và cộng sự (2022), so theo gap trung bình từng lớp và dưới giả định về bước dựng nghiệm ở §4.2. Nghiệm tốt nhất trong bốn mô hình ở bài sau của họ có gap trung bình gần bằng greedy thuần. Chúng tôi chưa kiểm tra mô hình nào khác.
 
 ### 1.3 Đóng góp
 
@@ -74,7 +74,7 @@ baseline và xác nhận lại hiệu ứng core với một solver hiện nay, 
 
 Bello và cộng sự [6], POMO [7] và OR-Gym [8] thử RL trên knapsack. Neural Simulated Annealing [9] và Narita và cộng sự [10] nhận xét rằng chính
 sách học được trở về gần quy tắc v/w. S2V-DQN [11] là khung RL trên đồ thị mà chúng tôi cài lại. Trên MKP, Rezoug và cộng sự [12] train năm
-mô hình hồi quy với một đặc trưng là điểm Senju–Toyoda, không báo cáo greedy thuần theo điểm đó. Bushaj và Büyüktahtakın [13] kết hợp RL
+mô hình hồi quy với một đặc trưng là điểm Senju–Toyoda, không báo cáo greedy thuần theo điểm đó. Bài sau của nhóm [27] đưa nghiệm tốt nhất trong bốn mô hình vào một giải thuật di truyền và so với toán tử ngẫu nhiên, không so với greedy trên cùng đặc trưng hay khoá LP. Bushaj và Büyüktahtakın [13] kết hợp RL
 với CPLEX và so với CPLEX và hai heuristic cổ điển (PECH, Adaptive Fixing), nhưng không ở cùng thời gian. Với bản bậc hai của MKP, hai bài năm 2026 [14, 15] dùng giá trị của LP relaxation làm đặc
 trưng.
 
@@ -234,9 +234,25 @@ Greedy Senju–Toyoda có gap nhỏ hơn cả năm mô hình ở mọi lớp. C�
 thứ tự tốt hơn. So với Table 5 của bài (27 instance n = 500), GPR gần như lặp lại greedy ở độ chặt 0.25 và 0.50, còn phần kém tập trung ở độ chặt 0.75.
 
 Kết quả này phụ thuộc một giả định. Bước dựng nghiệm trong bài có thể hiểu theo hai cách. Chúng tôi bỏ qua item không vừa rồi đi tiếp, vì cách này khớp với Table 5 của bài. Nếu dừng ở item
-đầu tiên không vừa, greedy Senju–Toyoda có gap 5.61% và kết luận đảo chiều. Ngoài ra, số của họ lấy từ bản thảo tác giả, chưa đối chiếu bản in, và bài không cho công thức gap. Chúng tôi không chạy lại mã của họ, nên chưa loại trừ khác biệt về cài đặt. `lpdual` hơn
-Senju–Toyoda ở 264/270 instance và thua ở 4 (p = 1e-45). Chúng tôi không có kết quả từng instance của họ, nên phép so với mô hình của họ chỉ là so trung bình theo lớp,
-không có kiểm định.
+đầu tiên không vừa, greedy Senju–Toyoda có gap 5.61% và kết luận đảo chiều. Ngoài ra, số của họ lấy từ bản thảo tác giả, chưa đối chiếu bản in, và bài 2022 không cho công thức gap. Chúng tôi không chạy lại mã của họ, nên chưa loại trừ khác biệt về cài đặt. `lpdual` hơn
+Senju–Toyoda ở 264/270 instance và thua ở 4 (p = 1e-45). Bài 2022 không có đủ kết quả từng instance, nên phép so với năm mô hình ở Bảng 5 chỉ là so trung bình theo lớp, không có kiểm định.
+
+Bài sau của nhóm [27] cho gap từng instance của nghiệm tốt nhất trong bốn mô hình, trên 135 instance.
+
+**Bảng 5b.** Gap trung bình (%) theo độ chặt, 45 instance mỗi cột.
+
+<!-- source: docs/mkp_result.md ### 2.8 -->
+| Phương pháp | 0.25 | 0.50 | 0.75 | Tất cả |
+|---|---|---|---|---|
+| Rezoug 2025, tốt nhất trong bốn mô hình | 4.70 | 2.93 | 2.65 | 3.43 |
+| Rezoug 2025, GAML (trung bình 20 lần chạy) | 0.68 | 0.50 | 0.26 | 0.48 |
+| greedy Senju–Toyoda | 5.69 | 3.21 | 1.56 | 3.49 |
+| greedy Senju–Toyoda, dừng ở item không vừa | 9.65 | 4.99 | 2.42 | 5.69 |
+| **greedy lpdual** | 1.24 | 0.62 | 0.36 | **0.74** |
+
+Ở độ chặt 0.25 và 0.50, greedy Senju–Toyoda khớp kết quả của họ trong phạm vi 0.1 điểm ở 52/90 instance; nếu dừng ở item không vừa thì chỉ khớp 1/90. Điều này củng cố cách hiểu
+ở trên. Chọn nghiệm tốt nhất trong bốn mô hình cho gap trung bình gần bằng greedy thuần: greedy kém 0.06 điểm theo trung bình nhưng tốt hơn ở nhiều instance hơn (p = 0.016), nên không kết
+luận bên nào hơn. `lpdual` tốt hơn ở 129/135 instance (p = 5e-22). GAML là tìm kiếm lặp và bài không báo thời gian chạy, nên không so được ở cùng thời gian. Chi tiết ở Phụ lục B §2.8.
 
 ### 4.3 MKP: GNN so với khoá LP trong cùng core-ILP
 
@@ -486,8 +502,7 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 
 **So với tài liệu**
 
-- Chúng tôi chưa đọc được bài tiếp theo của nhóm Rezoug (doi 10.1142/S1793830924501088). Bài này có thể thay đổi
-  phần đóng góp ở §1.3.
+- Chúng tôi không chạy lại mã của nhóm Rezoug. Phép so với hai bài của họ dùng số đã công bố.
 
 ## 7. Tái lập
 
@@ -536,3 +551,4 @@ Hướng tiếp theo: tách ảnh hưởng của cỡ train khỏi nguồn nhãn
 24. G. Yehuda, M. Gabel, A. Schuster. It's Not What Machines Can Learn, It's What We Cannot Teach. *ICML 2020*, PMLR 119:10831–10841.
 25. L. Accorsi, A. Lodi, D. Vigo. Guidelines for the computational testing of machine learning approaches to vehicle routing problems. *Operations Research Letters* 50(2):229–234, 2022. doi 10.1016/j.orl.2022.01.018
 26. P. C. Chu, J. E. Beasley. A Genetic Algorithm for the Multidimensional Knapsack Problem. *Journal of Heuristics* 4:63–86, 1998. doi 10.1023/A:1009642405419
+27. A. Rezoug, M. Bader-El-Den, D. Boughaci. Two-step optimization algorithm operated by heuristic and machine learning methods. *Discrete Mathematics, Algorithms and Applications* 17(7), 2450108, 2025. doi 10.1142/S1793830924501088

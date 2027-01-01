@@ -354,6 +354,8 @@ nghĩa là `gnn_lp` tốt hơn. In đậm: có ý nghĩa sau Bonferroni (ngưỡ
 
 - **Không thấy khác biệt có ý nghĩa giữa mô hình n = 250 và `lpdual`.** Đây không phải bằng chứng hai bên bằng nhau: ở n = 500 hiệu âm trong cả ba lượt. Lợi thế của GNN, nếu có, không quá khoảng 0.004 điểm ở n = 250 và 0.0003 điểm ở n = 500 (cận trên của khoảng 95% ở lượt 5).
 - **Kết luận cho mô hình n = 50 không đổi** khi tính cả hai nguồn dao động: nó kém `lpdual` ở cả ba lớp m = 10, trong cả hai lượt đo có mười seed (p từ 0.008 xuống; Phụ lục B §2.15, tính sau).
+- **Kiểm định tương đương, hậu nghiệm và thăm dò.** Ở lượt 5, chênh lệch trung bình giữa mô hình n = 250 và `lpdual` nằm trong ±0.01 điểm: KTC 90% là [−0.0061; +0.0032] ở n = 250 (p = 0.0019) và [−0.0060; −0.0003] ở n = 500 (p = 0.00017).
+  Biên được chọn sau khi thấy kết quả. Ở n = 500 khoảng này nằm hẳn dưới 0, nên một mức kém nhỏ vẫn hợp với số liệu. Với m = 30, tương đương chỉ giữ được ở n = 500 (Phụ lục B §2.16).
 
 - **Kết quả ở m = 10 lặp lại với seed mới.** Lượt đầu, phần kém đến chủ yếu từ hai trong năm seed. Lượt hai, có thiết kế được commit trước khi train, cho `gnn_lp` kém ở cả ba lớp, kể cả n = 100 là lớp mà lượt đầu không thấy khác biệt.
   Mức kém nhỏ: 0.017–0.029 điểm. Phần kém nằm ở cửa sổ core-ILP, không ở greedy (thăm dò, Phụ lục B §2.14).
@@ -493,10 +495,13 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 - Phép so cùng ngân sách giữa GNN và `lpdual` (Bảng 7b–7d) chỉ có một ngân sách cho mỗi m và một lịch cửa sổ, và không có lớp m = 5. Chỉ Bảng 7d đo `lpdual` nhiều lần và kiểm tra nhiễu của máy. Mức chênh phụ thuộc seed train. Với m = 30, phép kiểm định chỉ nói về 5 mô hình đã train;
   với m = 10, mười seed mới cho kết luận về quy trình train, trên cùng một tập train.
 - Core-ILP mới được so với HiGHS ở ba trong chín lớp OR-Library. Chưa thử solver thương mại như CPLEX hay Gurobi.
-- Mọi dữ liệu MKP theo một kiểu sinh (Chu–Beasley). 0/1 knapsack mới thử hai họ dữ liệu, n tối đa 210.
+- MKP chỉ thử một kiến trúc GNN, nên kết quả không nói về mọi heuristic học máy. Mọi dữ liệu MKP theo một kiểu sinh (Chu–Beasley). 0/1 knapsack mới thử hai họ dữ liệu, n tối đa 210.
 
 **Thống kê**
 
+- Với 90 phép so cùng cửa sổ, Holm cho GNN hơn ở 0 ô và kém ở 59 ô; Benjamini–Hochberg cho 2 và 66. Holm kiểm soát sai lầm toàn họ như Bonferroni, Benjamini–Hochberg chỉ kiểm soát tỉ lệ phát hiện sai. Kết luận
+  "không GNN nào hơn có ý nghĩa" ở §4.3 là theo sai lầm toàn họ (Phụ lục B §2.16, tính sau).
+- Khi chưa biết tối ưu, mốc tính gap là giá trị tốt nhất đã thấy. Đổi sang cận LP không đổi kết luận của kiểm định nào đã tính lại giữa GNN và `lpdual` (Phụ lục B §2.16).
 - Mỗi lớp OR-Library có 30 instance, nên lực kiểm định thấp với chênh lệch nhỏ.
 - Các p in trong mọi bảng đều chưa hiệu chỉnh; chỉ số đếm ở Bảng 7 và phần in đậm ở Bảng 7b, 7c và 7d đã hiệu chỉnh. Một số phép so được thêm sau khi thấy dữ liệu.
 
@@ -508,7 +513,7 @@ start (lợi thế còn nhưng hẹp hơn), và DP viết bằng vòng lặp Pyt
 
 - **Môi trường.** `requirements-lock.txt` ghi đúng phiên bản đã dùng (Python 3.14). Lệnh cài nằm trong README.
 - **Lệnh đầy đủ** cho từng bảng: Phụ lục A §7 và Phụ lục B, mục "Tái tạo".
-- **Kiểm tra số liệu.** `python -m src.mkp.check_tables` tính lại các ô trong bảng §2–2.15 của Phụ lục B từ kết quả đã lưu, trừ số trích từ Rezoug và cộng sự và dòng exact, rồi kiểm tra mọi bảng của báo cáo này trùng với
+- **Kiểm tra số liệu.** `python -m src.mkp.check_tables` tính lại các ô trong bảng §2–2.16 của Phụ lục B từ kết quả đã lưu, trừ số trích từ Rezoug và cộng sự và dòng exact, rồi kiểm tra mọi bảng của báo cáo này trùng với
   phụ lục. Bước thứ hai cũng chạy trong bộ test và không cần `results/`.
 - **Phần không được kiểm tra tự động.** Bảng của Phụ lục A được đối chiếu bằng tay với đầu ra của `audit_kp01.py`, `greedy_equivalence.py` và `time_kp01.py`. Các số trong văn xuôi cũng
   không được kiểm tra tự động.

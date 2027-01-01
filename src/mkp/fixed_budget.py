@@ -198,13 +198,17 @@ def group_gaps(rows, best):
     return {g: np.array(x) for g, x in out.items()}
 
 
+def two_way_se(d):
+    """d[seed, instance]: standard error of the mean and its degrees of freedom, seeds and instances random."""
+    var = np.array([d.mean(1 - k).var(ddof=1) / d.shape[k] for k in (0, 1)])
+    return var.sum() ** 0.5, var.sum() ** 2 / (var ** 2 / (np.array(d.shape) - 1)).sum()
+
+
 def two_way(d):
     """d[seed, instance]: (mean, 95% half-width, p), two-sided t-test with both seeds and instances random.
 
     The noise of single runs is counted in both variances, which errs on the safe side."""
-    var = np.array([d.mean(1 - k).var(ddof=1) / d.shape[k] for k in (0, 1)])
-    df = var.sum() ** 2 / (var ** 2 / (np.array(d.shape) - 1)).sum()
-    se = var.sum() ** 0.5
+    se, df = two_way_se(d)
     return d.mean(), student.ppf(0.975, df) * se, 2 * student.sf(abs(d.mean()) / se, df)
 
 

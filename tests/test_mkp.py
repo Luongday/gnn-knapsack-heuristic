@@ -565,6 +565,22 @@ def test_two_way_keeps_its_level():
     assert mean == pytest.approx(1, abs=0.01) and half < 0.01 and p < 1e-6
 
 
+def test_sensitivity():
+    from src.mkp.sensitivity import rejected, tost, with_lp
+    p = [0.04, 0.001, 0.02, 0.013, 0.9]  # Holm stops at 0.02 > 0.05/3, Benjamini-Hochberg accepts up to 0.04 = 0.05 * 4/5
+    assert rejected(p, "bonferroni").tolist() == [False, True, False, False, False]
+    assert rejected([0.001, 0.0125, 0.9, 0.024, 0.9], "holm").tolist() == [True, True, False, False, False]
+    assert rejected([0.011, 0.001, 0.9], "holm").tolist() == [True, True, False]
+    assert rejected([0.03, 0.02, 0.9], "holm").tolist() == [False, False, False]  # 0.03 <= 0.05/1 alone is not enough
+    assert rejected(p, "bh").tolist() == [True, True, True, True, False]
+    d = np.random.default_rng(0).normal(size=(10, 200)) / 100
+    for shift in (0, 0.005, 0.0097, -0.0097, 0.02):
+        mean, low, high, q = tost(d - d.mean() + shift)
+        assert mean == pytest.approx(shift, abs=1e-12)
+        assert (q < 0.05) == (-0.01 < low and high < 0.01)
+    assert with_lp(100 * (1 - 90 / 95), 95 / 100) == pytest.approx(10)  # value 90, reference 95, LP bound 100
+
+
 def test_rezoug_followup_tables():
     # Table 9 of the follow-up gives the class means of its Tables 6-8: guards the transcription
     table9 = [0.26, 0.21, 0.13, 0.34, 0.18, 0.11, 0.18, 0.15, 0.13, 0.76, 0.65, 0.15, 0.52, 0.44, 0.26,

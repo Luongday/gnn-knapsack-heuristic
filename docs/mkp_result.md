@@ -73,6 +73,7 @@ mạnh nhất không?
     Lặp lại với mười seed train mới và dữ liệu mới, `gnn_lp` kém có ý nghĩa ở cả ba lớp m = 10 (0.017–0.029 điểm %), kể cả khi lấy seed làm đơn vị (§2.14).
     Trong một lượt đo sau, mô hình train ở n = 250 với nhãn dựng từ thứ tự `lpdual` có mức kém nhỏ hơn 68–80% so với mô hình n = 50. Lượt lớn nhất của mô hình này (500 instance mới mỗi lớp, n = 250 và 500)
     không thấy nó khác `lpdual` có ý nghĩa: −0.0014 ±0.0056 và −0.0031 ±0.0034 điểm %. Nó không hơn có ý nghĩa ở phép so dùng được nào (§2.15).
+    Tính sau: ở lượt đó chênh lệch trung bình nằm trong ±0.01 điểm % (kiểm định tương đương, biên chọn sau khi thấy kết quả, §2.16).
 
 Kết luận: trên MKP, GNN hai phía có LP features học lại thông tin LP mà nó được
 cho làm đầu vào. Ở greedy nó không hơn chắc chắn khóa xếp hạng dựng thẳng từ chính thông
@@ -1108,6 +1109,75 @@ Lượt 3 và 4 được tính lại bằng cùng kiểm định. Hiệu dương
 - **Mô hình train ở n = 50 kém `lpdual` ở cả ba lớp m = 10 trong cả lượt 2 và lượt 4**, cũng theo kiểm định này. Lượt 1, chỉ có năm seed, tự nó không đủ.
 - Lợi ích của cỡ train n = 250 so với n = 50 ở lượt 4 cũng giữ được khi tính cả hai nguồn dao động: p = 0.014, 9e-6 và 1e-7 ở n = 100, 250 và 500.
 
+### 2.16 Phân tích độ nhạy, tính sau khi đã thấy kết quả
+
+Ba phép kiểm tra dưới đây được thêm ngày 2027-01-02, sau mọi lượt đo, theo góp ý khi đọc bản thảo. Chúng chỉ dùng kết quả đã lưu, không chạy thêm
+phép đo nào, và không thay thế các kiểm định đã định trước ở §2.12–2.15. Mã: `src/mkp/sensitivity.py`; `check_tables` tính lại cả ba bảng.
+
+**Cách hiệu chỉnh cho 90 phép so cùng cửa sổ (§2.12).** "Mốc" là mẫu số khi tính gap: giá trị tốt nhất đã thấy, hoặc cận LP.
+
+| hiệu chỉnh | kiểm soát | GNN hơn, mốc tốt nhất | GNN kém, mốc tốt nhất | GNN hơn, mốc LP | GNN kém, mốc LP |
+|---|---|---|---|---|---|
+| không | từng phép so, 0.05 | 3 | 67 | 3 | 67 |
+| Bonferroni | sai lầm toàn họ, 0.05 | 0 | 56 | 0 | 56 |
+| Holm | sai lầm toàn họ, 0.05 | 0 | 59 | 0 | 59 |
+| Benjamini–Hochberg | tỉ lệ phát hiện sai, 0.05 | 2 | 66 | 2 | 66 |
+
+- **Hai loại hiệu chỉnh bảo vệ hai thứ khác nhau.** Bonferroni và Holm giới hạn xác suất có ít nhất một kết luận sai trong cả 90 phép so. Benjamini–Hochberg chỉ giới hạn
+  tỉ lệ kỳ vọng của kết luận sai trong số các kết luận được đưa ra, nên bảo vệ yếu hơn.
+- Theo Benjamini–Hochberg, GNN hơn ở hai ô, đều là `gnn_lp` train đúng m: 10.250 với M = 10 (0.037 điểm %, p = 0.012) và 30.250 với M = 20 (0.020 điểm %, p = 0.036).
+  Hai ô này không qua Holm. Câu "không GNN nào hơn có ý nghĩa" vì vậy chỉ đúng với hiệu chỉnh sai lầm toàn họ.
+- Ở cả bốn cách, số ô GNN kém nhiều hơn hẳn số ô GNN hơn. Phần lớn là GNN không có LP features hoặc train sai m.
+
+**Kiểm định tương đương (TOST), hậu nghiệm và thăm dò.** Câu hỏi: có loại được mọi chênh lệch từ 0.01 điểm % trở lên, ở cả hai chiều, không? Biên ±0.01 điểm % được chọn **sau khi đã thấy
+kết quả**, nên phần này chỉ là thăm dò. Sai số chuẩn và bậc tự do lấy từ kiểm định hai chiều ở §2.15 (seed và instance đều ngẫu nhiên).
+Hiệu là gap `lpdual` trừ gap `gnn_lp`. p < 0.05 đúng khi KTC 90% nằm trọn trong (−0.01; +0.01), in đậm. Bảng có mọi phép so `gnn_lp` với `lpdual` cùng ngân sách đã đo; p chưa hiệu chỉnh cho 22 dòng.
+
+| lớp | lượt | train n | hiệu | KTC 90% | p TOST |
+|---|---|---|---|---|---|
+| n = 100, m = 10 | 1 | 50 | −0.0032 | [−0.0211; +0.0147] | 0.26 |
+| n = 250, m = 10 | 1 | 50 | −0.0165 | [−0.0298; −0.0032] | 0.81 |
+| n = 500, m = 10 | 1 | 50 | −0.0106 | [−0.0188; −0.0023] | 0.55 |
+| n = 100, m = 10 | 2 | 50 | −0.0269 | [−0.0433; −0.0104] | 0.95 |
+| n = 250, m = 10 | 2 | 50 | −0.0288 | [−0.0372; −0.0204] | 1.00 |
+| n = 500, m = 10 | 2 | 50 | −0.0174 | [−0.0218; −0.0130] | 1.00 |
+| n = 100, m = 10 | 4 | 50 | −0.0226 | [−0.0361; −0.0090] | 0.94 |
+| n = 250, m = 10 | 4 | 50 | −0.0360 | [−0.0450; −0.0271] | 1.00 |
+| n = 500, m = 10 | 4 | 50 | −0.0196 | [−0.0235; −0.0156] | 1.00 |
+| n = 100, m = 10 | 3 | 250 | +0.0211 | [+0.0043; +0.0380] | 0.86 |
+| n = 250, m = 10 | 3 | 250 | +0.0018 | [−0.0045; +0.0082] | **0.018** |
+| n = 500, m = 10 | 3 | 250 | −0.0023 | [−0.0072; +0.0026] | **0.0051** |
+| n = 100, m = 10 | 4 | 250 | −0.0045 | [−0.0146; +0.0056] | 0.18 |
+| n = 250, m = 10 | 4 | 250 | −0.0116 | [−0.0179; −0.0054] | 0.67 |
+| n = 500, m = 10 | 4 | 250 | −0.0049 | [−0.0087; −0.0012] | **0.014** |
+| n = 250, m = 10 | 5 | 250 | −0.0014 | [−0.0061; +0.0032] | **0.0019** |
+| n = 500, m = 10 | 5 | 250 | −0.0031 | [−0.0060; −0.0003] | **0.00017** |
+| n = 250, m = 10 | 3, 4, 5 | 250 | −0.0030 | [−0.0071; +0.0011] | **0.0038** |
+| n = 500, m = 10 | 3, 4, 5 | 250 | −0.0033 | [−0.0060; −0.0007] | **0.00014** |
+| n = 100, m = 30 | 1 | 50 | +0.0103 | [−0.0089; +0.0295] | 0.51 |
+| n = 250, m = 30 | 1 | 50 | −0.0060 | [−0.0197; +0.0077] | 0.31 |
+| n = 500, m = 30 | 1 | 50 | +0.0024 | [−0.0017; +0.0064] | **0.00099** |
+
+- **Mô hình train ở n = 250, lượt 5:** chênh lệch trung bình nhỏ hơn 0.01 điểm % ở cả n = 250 và n = 500. Gộp ba lượt cho cùng kết quả.
+  Riêng lượt 4 ở n = 250 thì không: hiệu là −0.0116.
+- **Tương đương trong biên không có nghĩa là bằng nhau.** Ở n = 500, KTC 90% của lượt 5 và của ba lượt gộp nằm hẳn dưới 0: số liệu vẫn hợp với một mức kém nhỏ của GNN.
+- **Không chứng minh được tương đương** cho n = 100 (m = 10 và 30), cho n = 250 với m = 30, và cho mọi mô hình train ở n = 50 với m = 10.
+- Biên 0.01 không nhỏ so với gap của chính `lpdual` (0.027–0.045 điểm % ở lượt 5). Với biên khác, xem KTC 90%: tương đương giữ được khi và chỉ khi khoảng đó nằm trong biên.
+  Ở lượt 5, biên nhỏ nhất còn giữ được là khoảng 0.006 điểm % ở cả hai lớp.
+
+**Mốc tính gap.** Hai phương pháp dùng chung một mốc trên mỗi instance, nên đổi mốc không đổi dấu của hiệu trên instance đó. Nhưng nó nhân mỗi hiệu với một hệ số riêng, nên độ lớn, trung bình và thứ
+hạng trong Wilcoxon có thể đổi. Giá trị tối ưu thật nằm giữa giá trị tốt nhất đã thấy và cận LP. Bảng này tính lại mọi kiểm định với cận LP làm mốc, tức là đầu kia của khoảng đó.
+
+| nhóm | số phép so | số kết luận đổi | hiệu trung bình đổi nhiều nhất, điểm % |
+|---|---|---|---|
+| 90 phép so cùng cửa sổ (§2.12) | 90 | 0 | 0.0456 |
+| ngân sách cố định (§2.13–2.15) | 60 | 0 | 0.0004 |
+| kiểm định tương đương ở trên | 22 | 0 | 0.0004 |
+
+- "Kết luận đổi" nghĩa là sang phía bên kia của ngưỡng: với dòng đầu là một trong bốn cách hiệu chỉnh, với dòng hai là ngưỡng đã định của lượt đó. Dòng hai gồm 20 cặp (lớp, lượt, mô hình), mỗi cặp ba kiểm định: theo instance, theo seed, và hai chiều.
+- Giá trị tốt nhất đã thấy thấp hơn cận LP nhiều nhất 3.2% trên OR-Library và 3.9% trên các bộ test cùng ngân sách.
+- Đây là kiểm tra ở hai đầu của khoảng, không phải chứng minh cho mọi mốc ở giữa.
+
 ## 3. Diễn giải
 
 - **Có LP features, mô hình học được gần như chính là khóa LP.** ρ = 0.98 với dual efficiency, và khi train đúng
@@ -1118,9 +1188,8 @@ Lượt 3 và 4 được tính lại bằng cùng kiểm định. Hiệu dương
 - **Lợi thế đo được rất nhỏ.** Ở greedy, GNN không hơn chắc chắn ở đâu: các p nhỏ nhất là 0.03 (n50, m = 10) và 0.008–0.009 (n = 100 và 250, m = 30, thăm dò, §2.13), đều chưa hiệu chỉnh. Dấu hiệu ở m = 30 lặp lại qua 5 seed và cần kiểm tra lại. Trong core-ILP, lợi thế trung bình
   qua seed không quá 0.13 điểm %. Với m = 5 nó lặp lại ở core10 (cả hai kích thước) và ở n50/core20; với n50, nó lặp lại
   ở core10 khi m = 10 và core20 khi m = 30. Trên OR-Library nó không được xác nhận. Lợi thế này nhỏ hơn nhiều so với
-  khoảng cách giữa các thủ tục (greedy → core: 0.8–1.6%). Lưu ý: so theo cặp không
-  bị ảnh hưởng bởi gap 1e-4 của nhãn, vì hai phương pháp chia cho cùng một giá trị
-  tối ưu.
+  khoảng cách giữa các thủ tục (greedy → core: 0.8–1.6%). Lưu ý: gap 1e-4 của nhãn không đổi
+  dấu của hiệu trên từng instance, vì hai phương pháp chia cho cùng một giá trị. Độ lớn và thứ hạng của hiệu có thể đổi rất ít (§2.16).
 - **Core-ILP là phát hiện thực dụng nhất.** Trên dữ liệu tự sinh, một thủ tục cổ điển, không cần học, vượt HiGHS
   ở cùng thời gian, kể cả highspy có warm start, ở 19/20 phép so (§2.7). Trên OR-Library, phạm vi hẹp hơn: ở 5.100 lợi
   thế chỉ chắc chắn ở khoảng 15–35 ms (§2.9), còn ở 5.250 với M = 40, core-ILP mất lợi thế: gap hơi cao hơn HiGHS, không có ý nghĩa (§2.10). Ở n100 nó đạt 0.9998 trong khoảng
@@ -1139,6 +1208,7 @@ Lượt 3 và 4 được tính lại bằng cùng kiểm định. Hiệu dương
 
 - GNN chỉ train ở n = 50, trừ một cấu hình n = 250, m = 10 (§2.15). Trên OR-Library cb (n tới 500, m tới 30), GNN đã chạy ở cả 9 lớp (§2.12), nhưng
   core-ILP chỉ được so với HiGHS ở ba lớp 5.100, 10.100, 5.250 (§2.9–2.10).
+- Chỉ một kiến trúc GNN, một kiểu sinh dữ liệu (Chu–Beasley), và các ngân sách, cửa sổ đã đo. Kết quả không nói về mọi heuristic học máy.
 - Mỗi lớp OR-Library có 30 instance, nên chênh lệch dưới khoảng 0.1 điểm % ở n = 100 không phát hiện được (§2.12). Các bộ test ở §2.13 có 200 instance.
 - Phép so cùng ngân sách (§2.13–2.15) chỉ có một ngân sách cho mỗi m và một lịch cửa sổ. Chỉ lượt 4 và 5 ở §2.15 đo `lpdual` nhiều lần và kiểm tra nhiễu của máy. Chỉ m = 10 được lặp lại với seed mới.
 - Bảng §2 và §2.3–2.6 dùng HiGHS qua scipy, số luồng mặc định, nên đánh giá thấp HiGHS.

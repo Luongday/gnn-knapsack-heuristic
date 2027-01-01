@@ -1,4 +1,4 @@
-"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.15) from saved results.
+"""Recompute the tables of docs/mkp_result.md (sections 2 to 2.16) from saved results.
 
 Not recomputed: numbers quoted from Rezoug et al. and the exact-solver row of section 2.
 
@@ -22,6 +22,7 @@ from src.mkp.ablation import load
 from src.mkp.fixed_budget import compare, group_gaps, two_way
 from src.mkp.gnn_orlib import seen
 from src.mkp.orlib import REZOUG_BEST4, REZOUG_GAML, followup, read_results
+from src.mkp.sensitivity import budget_p, budget_pairs, rejected, tost, with_lp
 
 R = 'results/MKP/'
 DOC = Path('docs/mkp_result.md').read_text()
@@ -368,12 +369,15 @@ def check_2_12(bk):
                 continue
             a = g(w, c, s, p)
             chk(f'2.12 {r[0]} M{p} {c}', x, a.mean())
+    tests = []  # the 90 comparisons: (key, models, class, window, gaps of lpdual, gaps of the GNN, reference)
     for r in T[1][1:]:
         s, w = r[0].split(',')[0], 'm' if 'đúng m' in r[0] else '5'
         for m, x in zip(('5', '10', '30'), r[1:]):
             if x:
                 pairs = [(g(w, c, 'lpdual', q)[0], g(w, c, s, q).mean(0))
                          for c in cl if c.startswith(m + '.') for q in ('10', '20', '30')]
+                tests += [(s, w, c, int(q), *ab, best[c]) for (c, q), ab in zip(
+                    ((c, q) for c in cl if c.startswith(m + '.') for q in ('10', '20', '30')), pairs, strict=True)]
                 sig = [a.mean() - b.mean() for a, b in pairs if W(a, b) < 0.05 / 90]
                 chk(f'2.12 count {r[0]} m{m}', x.split('/')[0], sum(d < 0 for d in sig))
                 chk(f'2.12 no GNN win {r[0]} m{m}', '0', sum(d > 0 for d in sig))
@@ -427,6 +431,7 @@ def check_2_12(bk):
         for c, cell in zip(T[-1][0][1:], r[1:]):
             rows = J(f'gnn_orlib_matched_m{c[:2]}.json')[c]
             chk(f'2.12 overlap {c} {r[0]}', cell, 100 * np.mean([x[f'gnn_lp_s{s}'][f'overlap{r[0]}'] for x in rows for s in range(5)]))
+    return tests
 
 
 def check_2_13():
@@ -539,6 +544,46 @@ def check_2_15():
             chk(f'2.15 n = 50, both random {r[0]} {r[1]}', x, y)
 
 
+def check_2_16(tests, lp):
+    """Post hoc sensitivity checks; `tests` are the 90 comparisons of section 2.12, `lp` the OR-Library LP values."""
+    corrections, equivalence, reference = tables(section('### 2.16'))
+
+    def verdicts(a, b):  # {correction: +1 GNN better, -1 worse, 0 not significant, per test}, mean differences
+        p = np.array([W(x, y) for x, y in zip(a, b)])
+        mean = np.array([x.mean() - y.mean() for x, y in zip(a, b)])
+        sig = {'không': p < 0.05, 'Bonferroni': rejected(p, 'bonferroni'), 'Holm': rejected(p, 'holm'),
+               'Benjamini–Hochberg': rejected(p, 'bh')}
+        return {k: x * np.sign(mean) for k, x in sig.items()}, mean
+
+    a, b = ([t[i] for t in tests] for i in (4, 5))
+    ratio = [t[6] / np.array([lp[f'{t[2]}-{i:02d}'] for i in range(30)]) for t in tests]
+    old, d = verdicts(a, b)
+    new, d_lp = verdicts(*([with_lp(x, r) for x, r in zip(g, ratio)] for g in (a, b)))
+    for r in corrections[1:]:
+        for x, y in zip(r[2:], (sum(v[r[0]] == sign) for v in (old, new) for sign in (1, -1)), strict=True):
+            chk(f'2.16 {r[0]}', x, y)
+    seen_rows = [('90 phép so cùng cửa sổ (§2.12)', 90, sum(np.any([old[k] != new[k] for k in old], axis=0)), abs(d_lp - d).max())]
+
+    pairs = budget_pairs()
+    diffs = {(c, str(run), str(size)): [(x.mean(0) - y) for x, y in ((a, b), (with_lp(a, q), with_lp(b, q)))]
+             for (run, c, size), (_, a, b, q) in pairs.items()}
+    for c in ('n = 250, m = 10', 'n = 500, m = 10'):
+        diffs[c, '3, 4, 5', '250'] = [np.hstack(x) for x in zip(*(diffs[c, i, '250'] for i in '345'))]
+    assert {tuple(r[:3]) for r in equivalence[1:]} == set(diffs) and len(equivalence) == len(diffs) + 1
+    for r in equivalence[1:]:
+        for x, y in zip([r[3], *r[4].strip('[]').split('; '), r[5]], tost(diffs[tuple(r[:3])][0]), strict=True):
+            chk(f'2.16 equivalence {r[:3]}', x, y)
+    changed = sum(((budget_p(a, b) < level) != (budget_p(with_lp(a, q), with_lp(b, q)) < level)).sum()
+                  for level, a, b, q in pairs.values())
+    shift = max(abs(y.mean() - x.mean()) for x, y in diffs.values())
+    seen_rows += [('ngân sách cố định (§2.13–2.15)', 3 * len(pairs), changed, shift),
+                  ('kiểm định tương đương ở trên', len(diffs), sum((tost(x)[3] < 0.05) != (tost(y)[3] < 0.05) for x, y in diffs.values()), shift)]
+    for r, (name, *values) in zip(reference[1:], seen_rows, strict=True):
+        assert r[0] == name
+        for x, y in zip(r[1:], values, strict=True):
+            chk(f'2.16 reference {name}', x, y)
+
+
 def fixed_budget(D, label, prefix):
     """gap[key, instance, step] and steps[key, instance, step, (window, seconds, value)]; lpdual is key 0,
     the steps are greedy, first window and end."""
@@ -559,14 +604,15 @@ def fixed_budget_row(tag, r, gap):
 
 
 if __name__ == '__main__':
-    best = read_results(Path('data/orlib/mkcbres.txt'))[0]
+    best, lp = read_results(Path('data/orlib/mkcbres.txt'))
     check_2_to_2_7()
     check_2_8()
     check_2_9_and_2_10(best)
     check_2_11(best)
-    check_2_12(best)
+    tests = check_2_12(best)
     check_2_13()
     check_2_15()
+    check_2_16(tests, lp)
     print(f'{n[0]} cells checked, {n[1]} mismatches')
     rows, errors = check_main_report()
     print(*[f'MISMATCH docs/bao_cao.md {e}' for e in errors], sep='\n', end='\n' if errors else '')

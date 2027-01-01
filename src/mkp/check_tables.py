@@ -21,7 +21,7 @@ from scipy.stats import spearmanr, t as student, ttest_1samp, ttest_ind, wilcoxo
 from src.mkp.ablation import load
 from src.mkp.fixed_budget import compare, group_gaps, two_way
 from src.mkp.gnn_orlib import seen
-from src.mkp.orlib import read_results
+from src.mkp.orlib import REZOUG_BEST4, REZOUG_GAML, followup, read_results
 
 R = 'results/MKP/'
 DOC = Path('docs/mkp_result.md').read_text()
@@ -231,6 +231,16 @@ def check_2_8():
             chk(f'2.8 {r[0]} all', r[10], np.mean([x[key[r[0]]] for x in o]))
     for z, x in zip(T[1][0][1:5], T[1][1][1:5]):
         chk('2.8 fold ' + z, x, np.mean([a['fold_' + z] for a in o]))
+    st, stop, lpd = (followup(o, k) for k in ('senju_toyoda', 'senju_toyoda_prefix', 'lpdual'))
+    for r, g in zip(T[2][1:], (REZOUG_BEST4, REZOUG_GAML, st, stop, lpd), strict=True):
+        for x, y in zip(r[1:], [*g.mean((0, 2)), g.mean()], strict=True):
+            chk('2.8 follow-up ' + r[0], x, y)
+    for r, g in zip(T[3][1:], (st, stop, lpd), strict=True):
+        d = g - REZOUG_BEST4
+        for a, x in enumerate(r[1:]):
+            e = d[:, a] if a < 3 else d
+            for q, y in zip(x.split(' / '), ((e < -.1).sum(), (abs(e) <= .1).sum(), (e > .1).sum()), strict=True):
+                chk('2.8 follow-up counts ' + r[0], q, y)
 
 
 def check_2_9_and_2_10(bk):

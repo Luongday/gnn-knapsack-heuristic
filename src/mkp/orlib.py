@@ -2,6 +2,8 @@
 
 Rezoug et al. (2022) learn item scores from one feature, the Senju-Toyoda score, and
 report gaps without the plain greedy on that score. This script measures the plain greedy.
+Their follow-up (2025) gives per-instance gaps of the best of four models on 135 instances,
+which allows a paired comparison.
 
 Data: mknapcb1..9.txt and mkcbres.txt from
 https://people.brunel.ac.uk/~mastjjb/jeb/orlib/files/ in data/orlib.
@@ -42,6 +44,32 @@ REZOUG_GPR_500 = {
     30: ([116056, 114810, 116741, 218104, 214648, 215978, 301675, 300055, 305087],
          [5.6, 4.7, 3.9, 2.6, 2.9, 2.2, 2.7, 3.3, 2.6]),
 }
+# Rezoug et al. (2025), doi 10.1142/S1793830924501088, gap in % on instances 0-4, 10-14, 20-24 of each
+# class. One line per class, same order as CLASSES; within it, instance by instance over the three
+# tightness values. Tables 2-4: best of the four models (SVR, GPR, BAR, NNR) on each instance.
+REZOUG_BEST4 = np.fromstring("""
+0 .88 2.35  0 1.03 2.25  4.11 2.74 1.91  14.71 4.3 2.38  3.93 .44 3.39
+2.78 4 2.31  6.98 1.54 2.17  2.12 1.78 2.74  5.54 1.98 2.5  2.31 1.48 1.93
+1.83 2.97 2.67  2.13 2.78 2.56  3.69 .67 2.58  2.21 .6 2.09  3.42 1.75 2.08
+0 4.2 2.22  4.34 3.77 2.54  7.91 2.98 2.92  7.51 2.99 2.51  6.28 3.5 2.47
+2.37 2.98 2.5  5.19 3.52 2.76  5.59 3.93 2.6  4.75 5.41 3.1  9.86 3.02 2.85
+4.57 1.9 2.47  2.59 2.56 2.66  3.91 2.79 2.77  1.74 1.43 2.18  4.55 2.26 2.22
+0 3.73 3.25  9.67 4.15 2.37  10.14 8.35 3.49  4.58 2.11 2.79  6.5 6.52 3.15
+6.67 3.32 3.56  6.14 3.83 2.9  3.65 3.77 2.53  4.18 2.53 2.91  5.28 4 2.79
+5.64 2.55 2.68  4.74 2.89 3.22  3.93 2.02 2.62  6.57 3.14 3.03  7.06 2.81 3.14
+""", sep=" ").reshape(9, 5, 3).transpose(0, 2, 1)  # class, tightness, instance
+# Tables 6-8: their genetic algorithm started from that solution, mean of 20 runs.
+REZOUG_GAML = np.fromstring("""
+0 .25 .04  0 .23 .25  .27 .37 .12  .69 .21 .17  .34 .01 .06
+.26 .21 .16  .24 .19 .06  .33 .14 .1  .36 .2 .08  .48 .15 .11
+.14 .18 .11  .19 .26 .13  .19 .1 .15  .18 .07 .11  .21 .14 .16
+0 .85 .01  .77 .73 .29  .78 .51 .22  1.06 .65 .2  1.19 .48 .01
+.38 .5 .22  .56 .46 .27  .47 .39 .22  .49 .5 .33  .7 .35 .28
+.57 .35 .27  .43 .36 .19  .44 .35 .32  .44 .24 .27  .46 .46 .22
+0 1.09 .42  1 .88 .35  1.45 1 .38  1.41 .47 .47  1.62 .66 .34
+1.01 .93 .39  1.49 .83 .35  1.31 .91 .32  1.16 .83 .38  1.21 .79 .48
+1.49 .87 .63  .99 .82 .76  1.29 .58 .51  1.21 1.01 .51  1.21 .94 .45
+""", sep=" ").reshape(9, 5, 3).transpose(0, 2, 1)
 # Fig. 4: the BAR prediction is V-shaped in the normalised score, with its minimum near 0.8.
 FOLDS = (0.78, 0.80, 0.82, 0.84)
 
@@ -78,6 +106,25 @@ def greedy_prefix(scores, W, c):
     x = np.zeros(W.shape[1], dtype=np.int8)
     x[order[fits]] = 1  # loads grow with every item, so fits is a prefix
     return x
+
+
+def followup(rows, key):
+    """Gaps of a greedy key on the 135 instances of the follow-up: class x tightness x instance."""
+    return np.array([r[key] for r in rows]).reshape(9, 3, 10)[:, :, :5]
+
+
+def report_followup(rows):
+    print("\nbest of four models (2025) on 135 instances, gap % by tightness 0.25, 0.50, 0.75 | all")
+    for name, g in (("best of four", REZOUG_BEST4), ("GAML", REZOUG_GAML)):
+        print(name.ljust(20), g.mean((0, 2)).round(2), f"| {g.mean():.2f}")
+    for key in ("senju_toyoda", "senju_toyoda_prefix", "lpdual"):
+        g = followup(rows, key)
+        d = g - REZOUG_BEST4
+        new = REZOUG_BEST4 > 0  # a gap of exactly 0 is probably a memorised training instance
+        print(key.ljust(20), g.mean((0, 2)).round(2), f"| {g.mean():.2f}; minus best of four {d.mean():+.3f},",
+              f"p = {wilcoxon(d.ravel()).pvalue:.1e}, without gaps of 0 {d[new].mean():+.3f},",
+              f"p = {wilcoxon(d[new]).pvalue:.1e}; better by > 0.1, within 0.1, worse by > 0.1:",
+              *(f"{(d[:, a] < -.1).sum()}/{(abs(d[:, a]) <= .1).sum()}/{(d[:, a] > .1).sum()}" for a in range(3)))
 
 
 def main():
@@ -122,6 +169,7 @@ def main():
     for m, (opt, gpr) in REZOUG_GPR_500.items():
         names = [f"{m}.500-{i:02d}" for i in (0, 1, 2, 10, 11, 12, 20, 21, 22)]
         print(f"m={m}", gpr, "|", [round(100 * (1 - value[k] / o), 1) for k, o in zip(names, opt)])
+    report_followup(rows)
     if args.out:
         args.out.write_text(json.dumps(rows, indent=1))
 

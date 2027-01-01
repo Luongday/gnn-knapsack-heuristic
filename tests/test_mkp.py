@@ -552,3 +552,14 @@ def test_fixed_budget(capsys, monkeypatch):
     assert {k: round(x[0], 6) for k, x in out.items()} == {("gnn_lp_n250", "gnn_lp_n50"): 4, ("gnn_lp_n250", "lpdual"): 1,
                                                            ("gnn_lp_n50", "lpdual"): -3}
     assert out["gnn_lp_n250", "gnn_lp_n50"][1] == pytest.approx(0.1056, abs=1e-3)
+
+
+def test_two_way_keeps_its_level():
+    """Random seeds and instances, no true difference: about 5% of p values below 0.05, and the mean is right."""
+    from src.mkp.fixed_budget import two_way
+    rng = np.random.default_rng(0)
+    p = [two_way(rng.normal(size=(10, 1)) + 5 * rng.normal(size=(1, 60)) + rng.normal(size=(10, 60)))[2]
+         for _ in range(2000)]
+    assert 0.02 < np.mean(np.array(p) < 0.05) < 0.065
+    mean, half, p = two_way(1 + 0.01 * rng.normal(size=(10, 60)))
+    assert mean == pytest.approx(1, abs=0.01) and half < 0.01 and p < 1e-6

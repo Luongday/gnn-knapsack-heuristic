@@ -34,7 +34,7 @@ OR-Library, không GNN nào hơn khóa LP có ý nghĩa sau Bonferroni; GNN khô
 Với cùng một ngân sách thời gian trên sáu bộ test mới (n = 100–500, m = 10 và 30, 200 instance mỗi bộ), GNN có LP features không hơn khóa LP
 có ý nghĩa ở lớp nào và kém có ý nghĩa ở hai lớp (n = 250 và 500, m = 10). Lặp lại với 10 seed train mới, nó kém ở cả ba lớp m = 10
 (0.017–0.029 điểm %). Trong một lượt đo sau, mô hình train ở n = 250 với nhãn dựng từ khoá LP có mức kém nhỏ hơn 68–80% so với mô hình n = 50,
-nhưng vẫn kém có ý nghĩa ở n = 250 và 500.
+và trong lượt đo lớn nhất (500 instance mới mỗi lớp) không khác khóa LP có ý nghĩa ở n = 250 và 500.
 
 Báo cáo đầy đủ:
 

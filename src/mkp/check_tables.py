@@ -19,7 +19,7 @@ import numpy as np
 from scipy.stats import spearmanr, t as student, ttest_1samp, ttest_ind, wilcoxon
 
 from src.mkp.ablation import load
-from src.mkp.fixed_budget import compare, group_gaps
+from src.mkp.fixed_budget import compare, group_gaps, two_way
 from src.mkp.gnn_orlib import seen
 from src.mkp.orlib import read_results
 
@@ -452,13 +452,14 @@ def check_2_13():
 
 
 def check_2_15():
-    """Models trained on n = 250: the third run (test2) and the fourth (test3, lpdual timed five times)."""
-    runs = {i: J(f'fixed_budget_m10_run{i}.json') for i in (2, 3, 4)}
-    third, speed, gaps, tests, first = tables(section('### 2.15'))
+    """Models trained on n = 250: the third run (test2), the fourth (test3) and the fifth (test4)."""
+    runs = {i: J(f'fixed_budget_m10_run{i}.json') for i in (2, 3, 4, 5)}
+    runs[1] = J('fixed_budget_m10.json')
+    third, speed, gaps, tests, first, fifth, old = tables(section('### 2.15'))
 
     def data(i, label):
         size = re.findall(r'\d+', label)[0]
-        name = f'data/mkp/test{2 if i < 4 else 3}_n{size}_m10'
+        name = f'data/mkp/test{["", 2, 2, 3, 4][i - 1]}_n{size}_m10'
         return name, runs[i][name], load(name)[1]
 
     for r in third[1:]:
@@ -509,6 +510,23 @@ def check_2_15():
         for x, y in zip([*r[2:6], *r[6].split('/'), r[7]],
                         (d.mean(), *w.confidence_interval(), w.pvalue, (d > 0).sum(), (d < 0).sum(), W(d, 0 * d)), strict=True):
             chk(f'2.15 {r[0]} {r[1]}', x, y)
+
+    def pair(i, label, size):  # gaps[lpdual or model, seed, instance]
+        g = group_gaps(*data(i, label)[1:])
+        m = g[f'gnn_lp_n{size}' if i > 3 else 'gnn_lp']
+        return np.array([np.broadcast_to(g['lpdual'].mean(0), m.shape), m])
+
+    for r in fifth[1:]:
+        g = np.concatenate([pair(int(i), r[0], 250) for i in re.findall(r'\d', r[1])], axis=2)
+        d = g[0] - g[1]
+        s = d.mean(1)
+        for x, y in zip([*r[2:6], r[6].strip('±'), r[7], *r[8].split('/')],
+                        (d.shape[1], *g.mean((1, 2)), *two_way(d), (s > 0).sum(), (s < 0).sum()), strict=True):
+            chk(f'2.15 fifth run {r[0]} {r[1]}', x, y)
+    for r in old[1:]:
+        g = pair(int(r[1]), r[0], 50)
+        for x, y in zip([r[2], r[3].strip('±'), r[4]], two_way(g[0] - g[1]), strict=True):
+            chk(f'2.15 n = 50, both random {r[0]} {r[1]}', x, y)
 
 
 def fixed_budget(D, label, prefix):

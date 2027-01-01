@@ -17,7 +17,7 @@ instance. Có ba kết quả chính:
    Khi khoá cổ điển chỉ được dùng thời gian của GNN (sáu lớp, cửa sổ 30 item), không lớp nào khác nhau có ý nghĩa sau Bonferroni. Khi nó được chạy hết cửa sổ,
    nó hơn GNN ở cả ba lớp m = 10. Trong một phép so có thiết kế cố định trước khi chạy (sau khi đã thấy kết quả OR-Library), với cùng một ngân sách thời gian trên sáu bộ test mới, GNN không hơn có ý nghĩa ở lớp nào và kém có ý nghĩa ở hai lớp
    (n = 250 và 500, m = 10). Lặp lại với mười seed train mới và dữ liệu mới, GNN kém ở cả ba lớp m = 10 (0.017–0.029 điểm phần trăm).
-   Trong một lượt đo sau, mô hình train ở n = 250 với nhãn dựng từ khoá LP có mức kém nhỏ hơn 68–80% so với mô hình n = 50, nhưng vẫn kém có ý nghĩa ở n = 250 và 500 và không hơn ở lớp nào.
+   Trong một lượt đo sau, mô hình train ở n = 250 với nhãn dựng từ khoá LP có mức kém nhỏ hơn 68–80% so với mô hình n = 50. Lượt đo lớn nhất của mô hình này (500 instance mới mỗi lớp) không thấy nó khác khoá LP có ý nghĩa ở n = 250 và 500.
 2. **Core-ILP cổ điển hơn HiGHS ở cùng thời gian trong phần lớn phạm vi đã đo.** Trên dữ liệu tự sinh, nó hơn ở 19/20 phép so,
    từ 12 ms tới 0.9 s. Trên OR-Library, phạm vi phụ thuộc lớp: chỉ khoảng 15–35 ms ở 5.100, nhưng tới vài giây ở 10.100 và 5.250.
 3. **Greedy Senju–Toyoda thuần có gap nhỏ hơn cả năm mô hình học của Rezoug và cộng sự (2022)** trên cả chín lớp OR-Library
@@ -41,7 +41,7 @@ nên có lý do để kỳ vọng mô hình học được thứ tự tốt hơn
 
 Các giả thuyết dưới đây được viết lại ở dạng kiểm chứng được sau khi đã có dữ liệu; chúng không được đăng ký trước. Trong Phụ
 lục B §2.12, một phần phép so được chọn trước lần chạy đầu và phần còn lại được thêm sau; phụ lục ghi rõ phần nào.
-Phép so cùng ngân sách (Phụ lục B §2.13) có thiết kế được commit trước khi chạy, sau khi đã thấy kết quả OR-Library. Lượt lặp lại với seed mới (§2.14) cũng vậy, sau khi đã thấy §2.13. Hai lượt với mô hình train ở n = 250 (§2.15) cũng vậy, mỗi lượt sau khi đã thấy các lượt trước.
+Phép so cùng ngân sách (Phụ lục B §2.13) có thiết kế được commit trước khi chạy, sau khi đã thấy kết quả OR-Library. Lượt lặp lại với seed mới (§2.14) cũng vậy, sau khi đã thấy §2.13. Ba lượt với mô hình train ở n = 250 (§2.15) cũng vậy, mỗi lượt sau khi đã thấy các lượt trước.
 
 - **H1.** Điểm item do GNN hoặc RL xuất ra cho nghiệm tốt hơn khoá tham lam cổ điển mạnh nhất, khi dùng cùng thủ tục giải mã.
 - **H2.** Core-ILP với khoá cổ điển cho nghiệm tốt hơn HiGHS dừng ở cùng thời gian.
@@ -315,10 +315,29 @@ nghĩa là `gnn_lp` tốt hơn. In đậm: có ý nghĩa sau Bonferroni (ngưỡ
 
 *Lệnh: `src.mkp.fixed_budget --repeats 5`. File: `results/MKP/fixed_budget_m10_run4.json`. Phụ lục B §2.15.*
 
-- **Mô hình train ở n = 250 kém ít hơn nhiều, nhưng không hơn `lpdual`.** Mức kém giảm khoảng 80%, 68% và 75% ở n = 100, 250 và 500. Phần còn lại vẫn có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm). Ở n = 100, khoảng tin cậy theo instance (±0.0111) chưa loại trừ một lợi thế nhỏ.
+- **Mô hình train ở n = 250 kém ít hơn nhiều, nhưng không hơn `lpdual`.** Mức kém giảm khoảng 80%, 68% và 75% ở n = 100, 250 và 500. Trong lượt này phần còn lại vẫn có ý nghĩa ở n = 250 và 500 (0.012 và 0.005 điểm), nhưng lượt đo lại lớn hơn không xác nhận (Bảng 7e). Ở n = 100, khoảng tin cậy theo instance (±0.0111) chưa loại trừ một lợi thế nhỏ.
   Hai loại mô hình khác nhau cả cỡ train lẫn nguồn nhãn (nhãn n = 250 dựng từ thứ tự `lpdual`), nên chưa tách được phần nào do cỡ train.
 - **Lượt đo trước đó cho kết quả khác.** Lượt đầu với cùng mười mô hình n = 250 không thấy khác biệt có ý nghĩa ở n = 250 (+0.0018, p = 0.44) và n = 500 (−0.0023, p = 0.11). Ở n = 100 hiệu nghiêng về GNN (+0.0211), nhưng máy bị chậm trong lớp đó.
-  Vì vậy phép so được đo lại với thiết kế mới, commit trước khi sinh dữ liệu mới. Kết luận "kém có ý nghĩa" dựa trên lượt sau (Phụ lục B §2.15).
+  Vì vậy phép so được đo lại với thiết kế mới, commit trước khi sinh dữ liệu mới. Hai lượt không thống nhất, nên có thêm một lượt thứ ba với 500 instance mới mỗi lớp.
+
+**Bảng 7e.** Mô hình train ở n = 250 so với `lpdual` qua ba lượt đo. Khoảng tin cậy và p tính cả dao động giữa mười seed lẫn giữa các instance. Lượt 5 là phép đo chính, thiết kế được commit trước khi sinh dữ liệu. Dòng gộp chứa số liệu đã thấy trước đó. In đậm: p dưới 0.025.
+
+<!-- source: docs/mkp_result.md ### 2.15 -->
+| lớp | lượt | số instance | gap lpdual | gap gnn_lp n = 250 | hiệu | KTC 95% hai chiều | p hai chiều | seed hơn/kém |
+|---|---|---|---|---|---|---|---|---|
+| n = 250, m = 10 | 3 | 200 | 0.0501 | 0.0482 | +0.0018 | ±0.0076 | 0.64 | 8/2 |
+| n = 250, m = 10 | 4 | 200 | 0.0406 | 0.0523 | **−0.0116** | ±0.0075 | 0.003 | 0/10 |
+| n = 250, m = 10 | 5 (chính) | 500 | 0.0452 | 0.0467 | −0.0014 | ±0.0056 | 0.61 | 6/4 |
+| n = 250, m = 10 | 3, 4, 5 | 900 | 0.0453 | 0.0483 | −0.0030 | ±0.0050 | 0.23 | 5/5 |
+| n = 500, m = 10 | 3 | 200 | 0.0349 | 0.0372 | −0.0023 | ±0.0059 | 0.44 | 3/7 |
+| n = 500, m = 10 | 4 | 200 | 0.0271 | 0.0320 | −0.0049 | ±0.0045 | 0.03 | 0/10 |
+| n = 500, m = 10 | 5 (chính) | 500 | 0.0266 | 0.0297 | −0.0031 | ±0.0034 | 0.07 | 2/8 |
+| n = 500, m = 10 | 3, 4, 5 | 900 | 0.0286 | 0.0319 | −0.0033 | ±0.0032 | 0.04 | 2/8 |
+
+*Lệnh: `src.mkp.fixed_budget --repeats 2`, rồi `--pool`. File: `results/MKP/fixed_budget_m10_run{3,4,5}.json`. Phụ lục B §2.15.*
+
+- **Không thấy khác biệt có ý nghĩa giữa mô hình n = 250 và `lpdual`.** Đây không phải bằng chứng hai bên bằng nhau: ở n = 500 hiệu âm trong cả ba lượt. Lợi thế của GNN, nếu có, không quá khoảng 0.004 điểm ở n = 250 và 0.0003 điểm ở n = 500 (cận trên của khoảng 95% ở lượt 5).
+- **Kết luận cho mô hình n = 50 không đổi** khi tính cả hai nguồn dao động: nó kém `lpdual` ở cả ba lớp m = 10, trong cả hai lượt đo có mười seed (p từ 0.008 xuống; Phụ lục B §2.15, tính sau).
 
 - **Kết quả ở m = 10 lặp lại với seed mới.** Lượt đầu, phần kém đến chủ yếu từ hai trong năm seed. Lượt hai, có thiết kế được commit trước khi train, cho `gnn_lp` kém ở cả ba lớp, kể cả n = 100 là lớp mà lượt đầu không thấy khác biệt.
   Mức kém nhỏ: 0.017–0.029 điểm. Phần kém nằm ở cửa sổ core-ILP, không ở greedy (thăm dò, Phụ lục B §2.14).

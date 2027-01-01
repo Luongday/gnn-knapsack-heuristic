@@ -57,12 +57,29 @@ instance and always first, and the t-test over training seeds treats that one ti
 - the third run is reported too, with its disturbance. No class is rerun because of its result. If the median
   greedy step of a fifth of a class is above twice the median of the class, that is reported.
 
+Fifth run, m = 10, n = 250 and 500 only, fixed on 2027-01-01 after seeing all earlier runs and before generating
+its data. The third and fourth runs disagree on gnn_lp_n250 against lpdual: +0.0018 and -0.0116 at n = 250,
+-0.0023 and -0.0049 at n = 500. The instances differ, and a t-test over training seeds takes them as fixed. So:
+- models: the ten n = 250 seeds of the third and fourth runs, none dropped; the n = 50 models are left out;
+- data: 500 new instances per class instead of 200 (generator seed 1000 * m + n + 3, --highspy --time_limit 0.8);
+- lpdual is timed twice per instance (five timings differed by at most 0.0009 in the fourth run); random order,
+  calm-machine rule, 2 s budget and loop as in the fourth run;
+- main test, one per class: mean difference over seeds and instances, two-sided t-test whose squared standard
+  error is the sum of the one over instances and the one over training seeds (two_way), threshold 0.05/2 = 0.025.
+  This test was chosen after seeing the earlier runs, and it is stricter than the one over seeds alone;
+- reading: below the threshold, the sign says which side is better in that class. Above it, no difference is
+  shown, which is not a proof of equality; the 95% interval is reported in every case;
+- second analysis: the same test on the 900 instances of runs 3, 4 and 5 together (--pool). It contains results seen
+  before this design, so it is not an independent confirmation;
+- the rule on disturbances and on reruns is that of the fourth run.
+
     python -m src.mkp.fixed_budget --data data/mkp/test_n100_m30 --budget 5 --out F \\
         --models gnn_lp_s0=results/MKP/gnn_lp_m30_s0.pt ...
     python -m src.mkp.fixed_budget --report F ...
     python -m src.mkp.fixed_budget --report F --against G   # second test of the third run
     python -m src.mkp.fixed_budget --data D ... --budget 2 --repeats 5 --out F \\
         --models gnn_lp_n250_s0=... gnn_lp_n50_s5=...               # fourth run
+    python -m src.mkp.fixed_budget --pool RUN3 RUN4 RUN5     # second analysis of the fifth run
 """
 from __future__ import annotations
 
@@ -181,6 +198,31 @@ def group_gaps(rows, best):
     return {g: np.array(x) for g, x in out.items()}
 
 
+def two_way(d):
+    """d[seed, instance]: (mean, 95% half-width, p), two-sided t-test with both seeds and instances random.
+
+    The noise of single runs is counted in both variances, which errs on the safe side."""
+    var = np.array([d.mean(1 - k).var(ddof=1) / d.shape[k] for k in (0, 1)])
+    df = var.sum() ** 2 / (var ** 2 / (np.array(d.shape) - 1)).sum()
+    se = var.sum() ** 0.5
+    return d.mean(), student.ppf(0.975, df) * se, 2 * student.sf(abs(d.mean()) / se, df)
+
+
+def pool_runs(runs, sizes=(250, 500)):
+    """Models trained on n = 250 against lpdual over the instances of several runs; positive: gnn_lp better."""
+    out = {}
+    for n in sizes:
+        ds = []
+        for run in runs:
+            name, = (k for k in run if k.endswith(f"_n{n}_m10"))
+            gap = group_gaps(run[name], load(name)[1])
+            ds.append(gap["lpdual"].mean(0) - gap.get("gnn_lp_n250", gap.get("gnn_lp")))
+        out[n] = two_way(np.hstack(ds))
+        print(f"n = {n}, m = 10: per run {' '.join(f'{d.mean():+.4f}' for d in ds)}, together "
+              f"{sum(d.shape[1] for d in ds)} instances {out[n][0]:+.4f} +- {out[n][1]:.4f}, p {out[n][2]:.2g}")
+    return out
+
+
 def report_groups(name, rows, best):
     """Fourth run: every pair of groups. Positive differences favour the first group of the pair."""
     gap = group_gaps(rows, best)
@@ -198,6 +240,9 @@ def report_groups(name, rows, best):
         print(f"  {a} against {b}: difference {d.mean():+.4f} [{ci.low:+.4f}, {ci.high:+.4f}], Welch p {w.pvalue:.2g}; "
               f"instances better/worse {(d > 0).sum()}/{(d < 0).sum()}, p {wilcoxon(d).pvalue if d.any() else 1.0:.2g}",
               flush=True)
+        if b == "lpdual":
+            mean, half, p = two_way(gap[b].mean(0) - gap[a])
+            print(f"    seeds and instances random: {mean:+.4f} +- {half:.4f}, p {p:.2g}", flush=True)
     return out
 
 
@@ -212,7 +257,10 @@ def main():
     ap.add_argument("--out", type=Path)
     ap.add_argument("--report", type=Path, nargs="+", default=[], help="only report saved runs")
     ap.add_argument("--against", type=Path, help="compare the training seeds of each --report run with this run")
+    ap.add_argument("--pool", type=Path, nargs="+", help="runs with the n = 250 models, tested together")
     args = ap.parse_args()
+    if args.pool:
+        pool_runs([json.loads(f.read_text()) for f in args.pool])
     for f in args.report:
         for name, rows in json.loads(f.read_text()).items():
             best = load(name)[1]
